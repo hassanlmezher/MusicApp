@@ -1,3 +1,5 @@
+<img src="brand/app-icon.svg" width="96" alt="MusicApp icon">
+
 # MusicApp
 
 Native SwiftUI music player for iOS 16+.
@@ -31,5 +33,6 @@ Download it from the run's **Artifacts** section and sideload it with AltStore o
 | `MusicApp/Services` | Deezer, lrclib, iTunes artwork, stream resolver, image cache |
 | `MusicApp/Library` | Offline download manager, local files, likes and playlists |
 | `MusicApp/Views` | SwiftUI screens |
+| `brand` | Logo masters, icon sources and brand notes (`brand/README.md`) |
 
 YouTube changes its player often. If playback stops working, bump the YouTubeKit version in `project.yml`.
