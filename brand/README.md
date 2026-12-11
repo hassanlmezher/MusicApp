@@ -7,17 +7,17 @@ White on black, one stroke weight, nothing else.
 
 - The stick figure is friendly and personal: the app is about *your* music, offline, with you.
 - Black and white only, so it matches the app's dark theme and works in any one-colour use.
-- The head and headphones carry the idea on their own, so the head-only version works where
-  there is no room for the body.
+- The head and headphones carry the idea on their own, so the head-only version is the app
+  icon; the full figure is for larger uses.
 
 ## Files
 
 | File | Use |
 | --- | --- |
-| `app-icon.svg` | iOS app icon artwork (white on black) |
-| `app-icon-dark.svg` / `app-icon-tinted.svg` | iOS 18 dark and tinted appearances (same artwork) |
-| `logo-white-on-black.svg` | Full figure, dark theme |
-| `logo-black-on-white.svg` | Full figure, light theme |
+| `app-icon.svg` | iOS app icon: head and headphones, black on white |
+| `app-icon-dark.svg` / `app-icon-tinted.svg` | iOS 18 dark and tinted appearances: same head, white on black |
+| `logo-white-on-black.svg` | Full stickman figure, dark theme |
+| `logo-black-on-white.svg` | Full stickman figure, light theme |
 | `logo-head-white-on-black.svg` | Head and headphones only, dark theme |
 | `logo-head-black-on-white.svg` | Head and headphones only, light theme |
 | `concepts/` | Stickman drafts (`stickman-v1`…`v4`; v3 chosen) and the earlier "Verse" direction in `concepts/verse/` |

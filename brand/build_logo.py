@@ -55,10 +55,12 @@ def write(name, content):
 BLACK, WHITE = "#000000", "#FFFFFF"
 
 if __name__ == "__main__":
-    # Full figure (app icon artwork) and head-only mark, in both themes.
-    write("app-icon.svg", svg(WHITE, BLACK))                  # default icon: white on black
-    write("app-icon-dark.svg", svg(WHITE, BLACK))             # iOS 18 dark appearance
-    write("app-icon-tinted.svg", svg(WHITE, BLACK))           # iOS 18 tinted (greyscale)
+    # App icon: head-only mark. Default is black on white; iOS 18 dark and tinted
+    # appearances use the reversed white-on-black version.
+    write("app-icon.svg", svg(BLACK, WHITE, body=False))
+    write("app-icon-dark.svg", svg(WHITE, BLACK, body=False))
+    write("app-icon-tinted.svg", svg(WHITE, BLACK, body=False))
+    # Full figure and head-only mark, in both themes.
     write("logo-white-on-black.svg", svg(WHITE, BLACK))
     write("logo-black-on-white.svg", svg(BLACK, WHITE))
     write("logo-head-white-on-black.svg", svg(WHITE, BLACK, body=False))
