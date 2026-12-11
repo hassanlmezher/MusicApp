@@ -69,7 +69,8 @@ jobs:
             CODE_SIGN_ENTITLEMENTS="" \
             > build.log 2>&1 || true
           grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -80 || true
-          test -d build/Build/Products/Release-iphoneos/MusicApp.app
+          grep -q "BUILD SUCCEEDED" build.log
+          test -f build/Build/Products/Release-iphoneos/MusicApp.app/MusicApp
 
       - name: Show device build errors
         if: failure()
