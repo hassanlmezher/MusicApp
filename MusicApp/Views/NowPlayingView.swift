@@ -421,7 +421,7 @@ struct NowPlayingView: View {
                 Capsule().fill(Color.white.opacity(0.35)).frame(width: 34, height: 4)
                 Group {
                     if let next = player.upNext.first {
-                        Text("Up next · ").foregroundStyle(.white.opacity(0.5)) + Text(next.title).foregroundStyle(.white.opacity(0.85))
+                        Text("Up next · ").foregroundColor(.white.opacity(0.5)) + Text(next.title).foregroundColor(.white.opacity(0.85))
                     } else {
                         Text("Queue").foregroundStyle(.white.opacity(0.5))
                     }
