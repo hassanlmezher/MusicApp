@@ -82,7 +82,7 @@ struct SearchView: View {
                     OfflineBanner().padding(.horizontal).padding(.bottom, 8)
                 }
                 if isQueryEmpty {
-                    BrowseHome(model: model)
+                    BrowseAll(model: model)
                         .transition(.opacity)
                 } else {
                     ScopePicker(selection: $model.scope)
@@ -98,9 +98,9 @@ struct SearchView: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background(Theme.background.ignoresSafeArea())
-        .navigationTitle(isQueryEmpty ? "Browse" : "Search")
+        .navigationTitle("Search")
         .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always),
-                    prompt: "Songs, albums, artists")
+                    prompt: "What do you want to hear?")
         .autocorrectionDisabled()
         .task(id: "\(model.query)|\(model.scope.rawValue)") { await model.search() }
         .task { await model.loadHome() }
@@ -188,128 +188,41 @@ struct ScopePicker: View {
     }
 }
 
-// MARK: - Browse home
+// MARK: - Browse all
 
-private struct BrowseHome: View {
+/// Genre grid shown before you type.
+private struct BrowseAll: View {
     @ObservedObject var model: SearchModel
-    @EnvironmentObject private var player: PlayerController
-    @EnvironmentObject private var library: LibraryStore
-
-    private let genreColumns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+    private let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 26) {
-            if let hero = model.chartTracks.first {
-                HeroCard(track: hero) { player.play(model.chartTracks, startAt: 0) }
-                    .padding(.horizontal)
-                    .padding(.top, 4)
-                    .appearAnimation()
-            } else if let error = model.homeError {
-                EmptyStateView(symbol: "wifi.exclamationmark", title: "Offline?", message: error)
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Browse all").font(.display(24)).padding(.horizontal)
+            if model.genres.isEmpty {
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(0..<8, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.white.opacity(0.06))
+                            .frame(height: 100)
+                    }
+                }
+                .shimmer()
+                .padding(.horizontal)
             } else {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color.white.opacity(0.06))
-                    .frame(height: 230)
-                    .shimmer()
-                    .padding(.horizontal)
-            }
-
-            if !library.recent.isEmpty {
-                Shelf(title: "Recently Played") {
-                    ForEach(Array(library.recent.enumerated()), id: \.element.id) { index, track in
-                        Button {
-                            Haptics.selection()
-                            player.play(library.recent, startAt: index)
-                        } label: {
-                            CoverCard(title: track.title, subtitle: track.artist,
-                                      url: track.artworkSmallURL ?? track.artworkURL, width: 132)
+                LazyVGrid(columns: columns, spacing: 12) {
+                    ForEach(Array(model.genres.enumerated()), id: \.element.id) { index, genre in
+                        let color = Theme.tilePalette[index % Theme.tilePalette.count]
+                        NavigationLink { GenreView(genre: genre, color: color) } label: {
+                            GenreTile(genre: genre, color: color)
                         }
                         .buttonStyle(PressableStyle(scale: 0.96))
+                        .appearAnimation(index: index)
                     }
                 }
-            }
-
-            if model.chartTracks.count > 1 {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionHeader("Top Songs", subtitle: "Most played right now").padding(.horizontal)
-                    TopSongsGrid(tracks: Array(model.chartTracks.dropFirst().prefix(20))) { index in
-                        player.play(Array(model.chartTracks.dropFirst()), startAt: index)
-                    }
-                }
-            }
-
-            if !model.genres.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionHeader("Browse by Genre").padding(.horizontal)
-                    LazyVGrid(columns: genreColumns, spacing: 12) {
-                        ForEach(Array(model.genres.enumerated()), id: \.element.id) { index, genre in
-                            NavigationLink { GenreView(genre: genre, color: Theme.tilePalette[index % Theme.tilePalette.count]) } label: {
-                                GenreTile(genre: genre, color: Theme.tilePalette[index % Theme.tilePalette.count])
-                            }
-                            .buttonStyle(PressableStyle(scale: 0.96))
-                            .appearAnimation(index: index)
-                        }
-                    }
-                    .padding(.horizontal)
-                }
-            }
-
-            if !model.chartAlbums.isEmpty {
-                Shelf(title: "Top Albums") {
-                    ForEach(model.chartAlbums) { album in
-                        NavigationLink { AlbumDetailView(album: album) } label: {
-                            CoverCard(title: album.title, subtitle: album.artist, url: album.coverSmallURL ?? album.coverURL)
-                        }
-                        .buttonStyle(PressableStyle(scale: 0.96))
-                    }
-                }
+                .padding(.horizontal)
             }
         }
-    }
-}
-
-/// Large featured card for the #1 chart song.
-private struct HeroCard: View {
-    let track: Track
-    let play: () -> Void
-
-    var body: some View {
-        Button {
-            Haptics.medium()
-            play()
-        } label: {
-            ZStack(alignment: .bottomLeading) {
-                ArtworkView(track: track, large: true, cornerRadius: 0)
-                    .frame(height: 240)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                LinearGradient(colors: [.clear, .black.opacity(0.2), .black.opacity(0.85)], startPoint: .top, endPoint: .bottom)
-                HStack(alignment: .bottom) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("#1 TODAY")
-                            .font(.caption.weight(.heavy)).kerning(1.2)
-                            .padding(.horizontal, 8).padding(.vertical, 4)
-                            .background(Theme.accentGradient, in: Capsule())
-                        Text(track.title).font(.title.bold()).lineLimit(2)
-                        Text(track.artist).font(.headline).foregroundStyle(.white.opacity(0.75))
-                    }
-                    Spacer()
-                    Image(systemName: "play.fill")
-                        .font(.title3.bold())
-                        .foregroundStyle(.black)
-                        .frame(width: 52, height: 52)
-                        .background(Circle().fill(.white))
-                        .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
-                }
-                .foregroundStyle(.white)
-                .padding(18)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(Theme.stroke))
-            .shadow(color: .black.opacity(0.4), radius: 20, y: 10)
-        }
-        .buttonStyle(PressableStyle(scale: 0.97))
-        .accessibilityIdentifier("heroCard")
+        .padding(.top, 6)
     }
 }
 
@@ -330,9 +243,10 @@ struct Shelf<Content: View>: View {
     }
 }
 
-/// Apple-Music-style paged grid: 4 ranked songs per column.
-private struct TopSongsGrid: View {
+/// Paged grid: 4 ranked songs per column.
+struct TopSongsGrid: View {
     let tracks: [Track]
+    var startRank = 1
     let play: (Int) -> Void
     @EnvironmentObject private var player: PlayerController
 
@@ -349,10 +263,10 @@ private struct TopSongsGrid: View {
                         } label: {
                             HStack(spacing: 12) {
                                 ArtworkView(track: track, cornerRadius: 8).frame(width: 54, height: 54)
-                                Text("\(index + 2)")
-                                    .font(.headline.monospacedDigit())
-                                    .foregroundStyle(Theme.accent)
-                                    .frame(width: 22)
+                                Text("\(index + startRank)")
+                                    .font(.display(20).monospacedDigit())
+                                    .foregroundStyle(index + startRank <= 3 ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.45)))
+                                    .frame(width: 26)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                                     Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -390,7 +304,7 @@ private struct GenreTile: View {
                 .offset(x: 18, y: 18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
             Text(genre.name)
-                .font(.headline.weight(.bold))
+                .font(.display(20))
                 .foregroundStyle(.white)
                 .lineLimit(2)
                 .padding(14)
@@ -417,7 +331,7 @@ struct GenreView: View {
                     LinearGradient(colors: [color, color.opacity(0.3), Theme.background], startPoint: .top, endPoint: .bottom)
                         .frame(height: 220)
                     VStack(alignment: .leading, spacing: 14) {
-                        Text(genre.name).font(.largeTitle.bold())
+                        Text(genre.name).font(.display(44))
                         CollectionActions(tracks: tracks)
                     }
                     .padding()

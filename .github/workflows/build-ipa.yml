@@ -97,6 +97,20 @@ jobs:
       - name: Boot iPhone simulator
         id: sim
         run: |
+          # Prefer an iPhone 15 (393x852 pt) on the newest iOS runtime; fall back to any iPhone.
+          RUNTIME=$(xcrun simctl list runtimes available -j | python3 -c '
+          import json, sys
+          rts = [r for r in json.load(sys.stdin)["runtimes"] if r.get("platform") == "iOS" and r.get("isAvailable", True)]
+          rts.sort(key=lambda r: [int(x) for x in r["version"].split(".")])
+          print(rts[-1]["identifier"] if rts else "")
+          ')
+          UDID=""
+          if [ -n "$RUNTIME" ]; then
+            UDID=$(xcrun simctl create "iPhone 15 CI" com.apple.CoreSimulator.SimDeviceType.iPhone-15 "$RUNTIME" 2>/dev/null || true)
+          fi
+          if [ -n "$UDID" ]; then
+            echo "Using iPhone 15 on $RUNTIME"
+          else
           UDID=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys, re
           data = json.load(sys.stdin)["devices"]
@@ -114,6 +128,7 @@ jobs:
                       best = (score, d["udid"], name, runtime)
           print(best[1]); print(best[2] + " / " + best[3], file=sys.stderr)
           ')
+          fi
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b

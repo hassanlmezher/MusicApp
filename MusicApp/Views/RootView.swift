@@ -5,22 +5,31 @@ struct RootView: View {
     @EnvironmentObject private var ui: UIState
     @EnvironmentObject private var network: NetworkMonitor
 
-    @State private var tab = 0
+    @State private var tab: AppTab = .home
 
     var body: some View {
         ZStack {
-            TabView(selection: $tab) {
-                NavigationStack { SearchView() }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerBar() }
-                    .tabItem { Label("Browse", systemImage: "square.grid.2x2.fill") }
-                    .tag(0)
-
-                NavigationStack { LibraryView() }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { MiniPlayerBar() }
-                    .tabItem { Label("Library", systemImage: "music.note.house.fill") }
-                    .tag(1)
+            ZStack {
+                tabRoot(.home) { HomeView(selectTab: { tab = $0 }) }
+                tabRoot(.search) { SearchView() }
+                tabRoot(.library) { LibraryView() }
             }
-            .onChange(of: tab) { _ in Haptics.selection() }
+            .overlay(alignment: .bottom) {
+                VStack(spacing: 8) {
+                    MiniPlayerBar()
+                    FloatingTabBar(selection: $tab)
+                        .padding(.horizontal, 22)
+                }
+                .padding(.bottom, 2)
+                .background(alignment: .bottom) {
+                    LinearGradient(colors: [Theme.background.opacity(0), Theme.background.opacity(0.92)],
+                                   startPoint: .top, endPoint: .bottom)
+                        .frame(height: 150)
+                        .ignoresSafeArea()
+                        .allowsHitTesting(false)
+                }
+                .ignoresSafeArea(.keyboard, edges: .bottom)
+            }
 
             if ui.showPlayer {
                 NowPlayingView()
@@ -30,7 +39,7 @@ struct RootView: View {
         }
         .animation(Motion.sheet, value: ui.showPlayer)
         .onAppear {
-            if !network.isOnlinePublished { tab = 1 }
+            if !network.isOnlinePublished { tab = .library }
             configureAppearance()
         }
         .sheet(item: $ui.playlistSheet) { batch in
@@ -60,13 +69,22 @@ struct RootView: View {
         }
     }
 
-    private func configureAppearance() {
-        let tabAppearance = UITabBarAppearance()
-        tabAppearance.configureWithDefaultBackground()
-        tabAppearance.backgroundEffect = UIBlurEffect(style: .systemChromeMaterialDark)
-        UITabBar.appearance().standardAppearance = tabAppearance
-        UITabBar.appearance().scrollEdgeAppearance = tabAppearance
+    /// Each tab keeps its own navigation stack alive; only the selected one is visible.
+    private func tabRoot<Content: View>(_ which: AppTab, @ViewBuilder content: () -> Content) -> some View {
+        let selected = tab == which
+        return NavigationStack { content() }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                Color.clear.frame(height: player.current == nil ? 74 : 142)
+            }
+            .opacity(selected ? 1 : 0)
+            .scaleEffect(selected ? 1 : 0.985)
+            .allowsHitTesting(selected)
+            .accessibilityHidden(!selected)
+            .zIndex(selected ? 1 : 0)
+            .animation(Motion.fade, value: selected)
     }
+
+    private func configureAppearance() { Appearance.configure() }
 }
 
 struct TrackBatch: Identifiable {
@@ -151,9 +169,8 @@ struct MiniPlayerBar: View {
         }
         .foregroundStyle(.primary)
         .glassCard(cornerRadius: 16)
-        .shadow(color: .black.opacity(0.35), radius: 16, y: 6)
-        .padding(.horizontal, 8)
-        .padding(.bottom, 6)
+        .shadow(color: .black.opacity(0.4), radius: 18, y: 8)
+        .padding(.horizontal, 12)
         .offset(x: dragX, y: min(0, dragY) * 0.35)
         .contentShape(Rectangle())
         .onTapGesture {

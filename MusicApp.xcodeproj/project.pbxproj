@@ -7,9 +7,11 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		007B3F5AD28D34A57785AE93 /* Appearance.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37FE14DE2C8C7F029239A13A /* Appearance.swift */; };
 		09B7D389367D53B5F1921C09 /* LibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D7C135BFBD87B79BD367C0 /* LibraryView.swift */; };
 		1F444B22372A6E5B751F819B /* MusicApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = C71BDDB32234DEA717BFF9EB /* MusicApp.swift */; };
 		26D296628EF9A825DDB20193 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6CA25E5DE201F675AB74E27A /* Assets.xcassets */; };
+		28040060375A66E23818D6E3 /* PlayerKit.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3685AD8AF18FDB4CA182D2A /* PlayerKit.swift */; };
 		30CAA3F8AEBEA9DF341914A9 /* DeezerAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E0AC74F0D96A8B2895292D4 /* DeezerAPI.swift */; };
 		35D053EBC9E5C77C33A2E817 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21683976769B4DFDF1CE341B /* Models.swift */; };
 		4818D6A3A3FA8FC3D5B7E679 /* NowPlayingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45204540128E0FE2E406F114 /* NowPlayingView.swift */; };
@@ -24,6 +26,7 @@
 		886C434C338D54E03C0A63A6 /* SpotifyImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B03EDA49FB0FAB74D013B8 /* SpotifyImportView.swift */; };
 		92F2C9F3CC2CDA4C4D1EB8AA /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081AEE3651B548B3CDF1D649 /* DownloadManager.swift */; };
 		9D0D08B8DA1A2AFD02BC837B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3E2B2633981E9CB2F2DD40 /* Theme.swift */; };
+		9DE47C10A861C1FA8C6C2447 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 642581A693362E871EB4EA95 /* HomeView.swift */; };
 		A2351EE042ADDD8FFDEC3102 /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C864107B16DF30D4DC2CB89 /* ImageLoader.swift */; };
 		A57D4BCD2C57F7EFD4FA8EAD /* MusicAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D0A71075EBF8164ED75EA85 /* MusicAppUITests.swift */; };
 		B485DCCB3699CE6EC4E7693A /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0016CD086A0FEBF256D45178 /* SearchView.swift */; };
@@ -51,12 +54,14 @@
 		0FEB9E53005951A5A6E31B81 /* SpotifyImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImport.swift; sourceTree = "<group>"; };
 		1C5A77EEB13AD2BE146E0DC3 /* Equalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Equalizer.swift; sourceTree = "<group>"; };
 		21683976769B4DFDF1CE341B /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		37FE14DE2C8C7F029239A13A /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		45204540128E0FE2E406F114 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		48B03EDA49FB0FAB74D013B8 /* SpotifyImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImportView.swift; sourceTree = "<group>"; };
 		4A018F69B5981EFCAA61383F /* MetadataServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataServices.swift; sourceTree = "<group>"; };
 		4E0AC74F0D96A8B2895292D4 /* DeezerAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeezerAPI.swift; sourceTree = "<group>"; };
 		5D6F5ECD0694F94C1ABB55EB /* SystemControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemControls.swift; sourceTree = "<group>"; };
 		62DF1A5AB01774D7B8047C02 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
+		642581A693362E871EB4EA95 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
 		6CA25E5DE201F675AB74E27A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		80E15C98AC1271086B2C4FC5 /* StreamResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamResolver.swift; sourceTree = "<group>"; };
 		84FF3FBC2BD96700FBB3DA85 /* MusicAppUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MusicAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -69,6 +74,7 @@
 		B9F5DA1B76BBC7DC756E1179 /* DetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailViews.swift; sourceTree = "<group>"; };
 		BB3E2B2633981E9CB2F2DD40 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		BF1F32C3B002F7A001D4F5C3 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
+		C3685AD8AF18FDB4CA182D2A /* PlayerKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerKit.swift; sourceTree = "<group>"; };
 		C71BDDB32234DEA717BFF9EB /* MusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicApp.swift; sourceTree = "<group>"; };
 		CD3956E91FEBBCFB3E2E098D /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -89,6 +95,7 @@
 			isa = PBXGroup;
 			children = (
 				B9F5DA1B76BBC7DC756E1179 /* DetailViews.swift */,
+				642581A693362E871EB4EA95 /* HomeView.swift */,
 				A1D7C135BFBD87B79BD367C0 /* LibraryView.swift */,
 				45204540128E0FE2E406F114 /* NowPlayingView.swift */,
 				999E0D0901B1B06329AE2633 /* RootView.swift */,
@@ -116,6 +123,7 @@
 		3335758740EC166B21EC7F47 /* App */ = {
 			isa = PBXGroup;
 			children = (
+				37FE14DE2C8C7F029239A13A /* Appearance.swift */,
 				C71BDDB32234DEA717BFF9EB /* MusicApp.swift */,
 				BB3E2B2633981E9CB2F2DD40 /* Theme.swift */,
 			);
@@ -191,6 +199,7 @@
 			isa = PBXGroup;
 			children = (
 				BF1F32C3B002F7A001D4F5C3 /* Components.swift */,
+				C3685AD8AF18FDB4CA182D2A /* PlayerKit.swift */,
 				5D6F5ECD0694F94C1ABB55EB /* SystemControls.swift */,
 			);
 			path = Components;
@@ -305,12 +314,14 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				007B3F5AD28D34A57785AE93 /* Appearance.swift in Sources */,
 				4A54588BB55788BDD0245641 /* AudioSource.swift in Sources */,
 				DC95FF54E8C5A0E583B1C5CD /* Components.swift in Sources */,
 				30CAA3F8AEBEA9DF341914A9 /* DeezerAPI.swift in Sources */,
 				87C5E74A23F559F209496B2A /* DetailViews.swift in Sources */,
 				92F2C9F3CC2CDA4C4D1EB8AA /* DownloadManager.swift in Sources */,
 				B74551A14372F2323994B102 /* Equalizer.swift in Sources */,
+				9DE47C10A861C1FA8C6C2447 /* HomeView.swift in Sources */,
 				A2351EE042ADDD8FFDEC3102 /* ImageLoader.swift in Sources */,
 				56736DBD5341F4CB6ED95662 /* LibraryStore.swift in Sources */,
 				09B7D389367D53B5F1921C09 /* LibraryView.swift in Sources */,
@@ -320,6 +331,7 @@
 				1F444B22372A6E5B751F819B /* MusicApp.swift in Sources */,
 				4818D6A3A3FA8FC3D5B7E679 /* NowPlayingView.swift in Sources */,
 				4FA0E5FC82C6E5B382E52B27 /* PlayerController.swift in Sources */,
+				28040060375A66E23818D6E3 /* PlayerKit.swift in Sources */,
 				7D4651810E9DD0ED1428FBD4 /* RootView.swift in Sources */,
 				B485DCCB3699CE6EC4E7693A /* SearchView.swift in Sources */,
 				61211E0ADE4EDC358E47CC46 /* SpotifyImport.swift in Sources */,

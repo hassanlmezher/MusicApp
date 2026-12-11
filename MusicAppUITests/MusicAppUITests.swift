@@ -13,26 +13,28 @@ final class MusicAppUITests: XCTestCase {
         app.launchArguments += ["-uiTesting"]
         app.launch()
 
-        // 1. Browse home
-        _ = element("heroCard").waitForExistence(timeout: 30)
+        // 1. Home
+        _ = element("speedDial").waitForExistence(timeout: 30)
+        pause(4)
+        snap("home")
+        app.swipeUp()
         pause(1.5)
-        snap("browse-home")
-
+        snap("home-charts")
         app.swipeUp()
         pause(1)
-        snap("browse-genres")
-        app.swipeUp()
-        pause(1)
-        snap("browse-albums")
+        snap("home-albums")
+        app.swipeDown(); app.swipeDown(); app.swipeDown()
 
-        // Genre detail
+        // Search tab: genre grid and a genre page
+        _ = tapIfExists(element("tab-Search"))
+        pause(3)
+        snap("search-browse-all")
         if let genre = firstHittable(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Pop'"))) {
             genre.tap()
             pause(4)
             snap("genre-detail")
             goBack()
         }
-        app.swipeDown(); app.swipeDown()
 
         // 2. Search songs
         let search = app.searchFields.firstMatch
@@ -115,6 +117,19 @@ final class MusicAppUITests: XCTestCase {
                 _ = tapIfExists(app.buttons["Done"])
                 pause(1.5)
             }
+            if tapIfExists(element("sleepButton")) {
+                pause(1.5)
+                snap("sleep-timer")
+                _ = tapIfExists(app.buttons["15 minutes"])
+                pause(1.5)
+                snap("sleep-timer-on")
+            }
+            if tapIfExists(element("carButton")) {
+                pause(2)
+                snap("car-mode")
+                _ = tapIfExists(element("closeCarMode"))
+                pause(1.5)
+            }
             _ = tapIfExists(element("playPause"))
             pause(1.5)
             snap("now-playing-paused")
@@ -122,10 +137,25 @@ final class MusicAppUITests: XCTestCase {
             pause(1.5)
         }
 
+        // Home with the Now Playing card
+        _ = tapIfExists(element("tab-Home"))
+        pause(2)
+        snap("home-now-playing")
+
         // 7. Library
-        _ = tapIfExists(app.tabBars.buttons["Library"])
+        _ = tapIfExists(element("tab-Library"))
         pause(2)
         snap("library")
+        if tapIfExists(element("section-History")) {
+            pause(1.5)
+            snap("library-history")
+        }
+        if tapIfExists(element("section-Stats")) {
+            pause(1.5)
+            snap("library-stats")
+        }
+        _ = tapIfExists(element("section-Playlists"))
+        pause(1)
 
         if tapIfExists(element("newPlaylist")) {
             let field = app.alerts.textFields.firstMatch

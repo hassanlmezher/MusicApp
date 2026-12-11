@@ -3,12 +3,15 @@ import SwiftUI
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var ui: UIState
+    @ObservedObject private var sleep = SleepTimer.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @Namespace private var ns
     @State private var showLyrics = false
     @State private var showQueue = false
     @State private var showEQ = false
+    @State private var showCar = false
+    @State private var showSleep = false
     @State private var palette: [Color] = []
 
     // Interactive dismiss
@@ -33,7 +36,7 @@ struct NowPlayingView: View {
                         if showLyrics {
                             compactHeader(track)
                                 .padding(.horizontal, 24)
-                                .padding(.top, 6)
+                                .padding(.top, 10)
                                 .transition(.opacity)
                             LyricsView(track: track, clock: player.clock)
                                 .transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -41,23 +44,23 @@ struct NowPlayingView: View {
                             artwork(track)
                                 .frame(maxHeight: .infinity)
                             titleRow(track)
-                                .padding(.horizontal, 28)
+                                .padding(.horizontal, 24)
                                 .transition(.opacity)
                         }
 
                         VStack(spacing: 0) {
-                            Scrubber(clock: player.clock) { player.seek(to: $0) }
-                                .padding(.horizontal, 28)
-                                .padding(.top, 14)
+                            WaveformScrubber(trackID: track.id, clock: player.clock, isPlaying: player.isPlaying) {
+                                player.seek(to: $0)
+                            }
+                            .padding(.horizontal, 24)
+                            .padding(.top, 14)
                             transport
-                                .padding(.top, 6)
-                            volumeRow
-                                .padding(.horizontal, 28)
-                                .padding(.top, 18)
-                            bottomBar
-                                .padding(.horizontal, 40)
-                                .padding(.top, 16)
-                                .padding(.bottom, max(8, geo.safeAreaInsets.bottom > 0 ? 4 : 12))
+                                .padding(.top, 4)
+                            chipRow
+                                .padding(.top, 14)
+                            upNextHandle
+                                .padding(.top, 12)
+                                .padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 2 : 12)
                         }
                         .contentShape(Rectangle())
                         .gesture(dismissDrag)
@@ -74,7 +77,7 @@ struct NowPlayingView: View {
                     .padding(.top, geo.safeAreaInsets.top)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: dragOffset > 0 ? min(44, 12 + dragOffset / 6) : 0, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: dragOffset > 0 ? min(48, 14 + dragOffset / 6) : 0, style: .continuous))
             .scaleEffect(1 - dragProgress * 0.07, anchor: .top)
             .offset(y: dragOffset)
             .shadow(color: .black.opacity(dragOffset > 0 ? 0.5 : 0), radius: 30)
@@ -91,13 +94,35 @@ struct NowPlayingView: View {
                 .presentationDetents([.large])
                 .presentationDragIndicator(.visible)
         }
+        .fullScreenCover(isPresented: $showCar) { CarModeView() }
+        .confirmationDialog("Sleep timer", isPresented: $showSleep, titleVisibility: .visible) {
+            ForEach([5, 15, 30, 45, 60], id: \.self) { m in
+                Button("\(m) minutes") { setSleep(.minutes(m)) }
+            }
+            Button("End of song") { setSleep(.endOfTrack) }
+            if sleep.isActive {
+                Button("Turn off timer", role: .destructive) { setSleep(.off) }
+            }
+        } message: {
+            Text(sleep.isActive ? "Music pauses in \(sleep.shortLabel)." : "Pause the music after a while.")
+        }
         .task(id: player.current?.id) {
             guard let track = player.current else { return }
             let colors = await ImageLoader.shared.palette(for: track.artworkSmallURL ?? track.artworkURL,
                                                           localFile: LocalStore.localArtwork(for: track.id))
             withAnimation(.easeInOut(duration: 0.9)) { palette = colors }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying")
+    }
+
+    private func setSleep(_ mode: SleepTimer.Mode) {
+        withAnimation(Motion.snappy) { sleep.set(mode, player: player) }
+        switch mode {
+        case .off: ui.show("Sleep timer off", symbol: "moon.zzz")
+        case .minutes(let m): ui.show("Pausing in \(m) minutes", symbol: "moon.fill")
+        case .endOfTrack: ui.show("Pausing after this song", symbol: "moon.fill")
+        }
     }
 
     // MARK: Gestures
@@ -154,61 +179,61 @@ struct NowPlayingView: View {
     // MARK: Pieces
 
     private var header: some View {
-        HStack {
+        HStack(spacing: 8) {
             Button {
                 Haptics.soft()
                 ui.showPlayer = false
             } label: {
                 Image(systemName: "chevron.down")
-                    .font(.system(size: 17, weight: .bold))
-                    .frame(width: 40, height: 40)
-                    .background(Color.white.opacity(0.1), in: Circle())
+                    .font(.system(size: 15, weight: .bold))
+                    .frame(width: 36, height: 36)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().stroke(Color.white.opacity(0.12)))
             }
             .buttonStyle(PressableStyle(scale: 0.85))
             .accessibilityIdentifier("closePlayer")
             .accessibilityLabel("Close player")
 
             Spacer()
-            VStack(spacing: 1) {
-                Capsule().fill(Color.white.opacity(0.35)).frame(width: 36, height: 5).padding(.bottom, 6)
-                Text("PLAYING FROM").font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(.secondary)
-                Text(player.current.map { $0.album.isEmpty ? $0.artist : $0.album } ?? "")
-                    .font(.footnote.weight(.semibold)).lineLimit(1)
+
+            ChipButton(symbol: nil, title: "Queue") { showQueue = true }
+                .accessibilityIdentifier("queueButton")
+            ChipButton(symbol: nil, title: "Lyrics", active: showLyrics) {
+                withAnimation(Motion.smooth) { showLyrics.toggle() }
             }
-            .frame(maxWidth: 220)
-            Spacer()
+            .accessibilityIdentifier("lyricsButton")
 
             if let track = player.current {
                 TrackMenu(track: track) {
                     Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .bold))
-                        .frame(width: 40, height: 40)
-                        .background(Color.white.opacity(0.1), in: Circle())
+                        .font(.system(size: 15, weight: .bold))
+                        .frame(width: 36, height: 36)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.12)))
                 }
-            } else {
-                Color.clear.frame(width: 40, height: 40)
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(.white)
         .padding(.horizontal, 20)
-        .padding(.top, 4)
+        .padding(.top, 6)
     }
 
     private func artwork(_ track: Track) -> some View {
         GeometryReader { geo in
-            let side = max(120, min(geo.size.width - 56, geo.size.height - 24))
+            let side = max(120, min(geo.size.width - 48, geo.size.height - 28))
             ZStack {
-                ArtworkView(track: track, large: true, cornerRadius: 18)
+                ArtworkView(track: track, large: true, cornerRadius: 22)
                     .frame(width: side, height: side)
+                    .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.1)))
                     .matchedGeometryEffect(id: "artwork-\(track.id)", in: ns)
-                    .shadow(color: (palette.first ?? .black).opacity(0.55), radius: 40, y: 22)
+                    .shadow(color: (palette.first ?? .black).opacity(0.6), radius: 44, y: 24)
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
                     .id(track.id)
                     .transition(artworkTransition)
                     .overlay {
                         if player.isLoading {
                             ZStack {
-                                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.35))
+                                RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.black.opacity(0.35))
                                 ProgressView().controlSize(.large).tint(.white)
                             }
                             .frame(width: side, height: side)
@@ -216,7 +241,7 @@ struct NowPlayingView: View {
                         }
                     }
             }
-            .scaleEffect(player.isPlaying || player.isLoading ? 1 : 0.84)
+            .scaleEffect(player.isPlaying || player.isLoading ? 1 : 0.86)
             .offset(x: artDrag)
             .rotation3DEffect(.degrees(reduceMotion ? 0 : Double(artDrag / 18)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .opacity(1 - min(0.5, abs(artDrag) / 500))
@@ -246,12 +271,12 @@ struct NowPlayingView: View {
     private func compactHeader(_ track: Track) -> some View {
         HStack(spacing: 14) {
             ArtworkView(track: track, cornerRadius: 10)
-                .frame(width: 62, height: 62)
+                .frame(width: 58, height: 58)
                 .matchedGeometryEffect(id: "artwork-\(track.id)", in: ns)
                 .shadow(color: .black.opacity(0.4), radius: 10, y: 5)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(track.title).font(.headline).lineLimit(1)
-                Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(track.title).font(.display(22)).lineLimit(1)
+                Text(track.artist).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             HeartButton(track: track, size: 20)
@@ -259,39 +284,61 @@ struct NowPlayingView: View {
     }
 
     private func titleRow(_ track: Track) -> some View {
-        HStack(alignment: .center, spacing: 6) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(track.title)
-                    .font(.title2.bold())
+                    .font(.display(30))
                     .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .id("title-\(track.id)")
                     .transition(.opacity.combined(with: .move(edge: .bottom)))
-                Text(track.artist)
-                    .font(.title3)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .id("artist-\(track.id)")
-                    .transition(.opacity)
+                HStack(spacing: 5) {
+                    Image(systemName: "person.crop.square.fill").font(.system(size: 12))
+                    Text(track.artist).lineLimit(1)
+                    if track.explicit {
+                        Text("E").font(.system(size: 9, weight: .heavy))
+                            .padding(.horizontal, 4).padding(.vertical, 1)
+                            .background(Color.white.opacity(0.25), in: RoundedRectangle(cornerRadius: 3))
+                    }
+                }
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.65))
+                .id("artist-\(track.id)")
+                .transition(.opacity)
             }
             .animation(Motion.smooth, value: track.id)
+            .accessibilityElement(children: .combine)
             .accessibilityIdentifier("nowPlayingTitle")
-            Spacer()
-            HeartButton(track: track, size: 24)
-            DownloadButton(track: track, size: 26)
+            Spacer(minLength: 8)
+            Button {
+                Haptics.tap()
+                ui.playlistSheet = TrackBatch(tracks: [track])
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 21, weight: .semibold))
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle(scale: 0.8))
+            .accessibilityLabel("Add to playlist")
+            HeartButton(track: track, size: 23)
         }
     }
 
     private var transport: some View {
-        HStack {
-            ToggleIconButton(symbol: "shuffle", isOn: player.shuffle) {
+        HStack(spacing: 0) {
+            ToggleIconButton(symbol: "shuffle", isOn: player.shuffle, size: 17) {
                 Haptics.selection()
                 withAnimation(Motion.snappy) { player.toggleShuffle() }
             }
             .accessibilityLabel("Shuffle")
-            Spacer()
-            NudgeButton(symbol: "backward.fill", direction: -1) { player.previous() }
+            Spacer(minLength: 0)
+            SkipButton(symbol: "gobackward.10") { player.seek(to: max(0, player.clock.currentTime - 10)) }
+                .accessibilityLabel("Back 10 seconds")
+            Spacer(minLength: 0)
+            NudgeButton(symbol: "backward.end.fill", direction: -1) { player.previous() }
                 .accessibilityLabel("Previous")
-            Spacer()
+            Spacer(minLength: 0)
             Button {
                 Haptics.medium()
                 player.togglePlayPause()
@@ -299,13 +346,13 @@ struct NowPlayingView: View {
                 ZStack {
                     Circle()
                         .fill(.white)
-                        .frame(width: 78, height: 78)
-                        .shadow(color: (palette.first ?? Theme.accent).opacity(0.5), radius: 20, y: 8)
+                        .frame(width: 70, height: 70)
+                        .shadow(color: (palette.first ?? Theme.accent).opacity(0.55), radius: 22, y: 8)
                     if player.isLoading {
                         ProgressView().tint(.black).transition(.opacity)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 32, weight: .bold))
+                            .font(.system(size: 28, weight: .bold))
                             .foregroundStyle(.black)
                             .offset(x: player.isPlaying ? 0 : 2)
                             .symbolMorph()
@@ -316,52 +363,114 @@ struct NowPlayingView: View {
             .buttonStyle(PressableStyle(scale: 0.9))
             .accessibilityIdentifier("playPause")
             .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
-            Spacer()
-            NudgeButton(symbol: "forward.fill", direction: 1) { player.next() }
+            Spacer(minLength: 0)
+            NudgeButton(symbol: "forward.end.fill", direction: 1) { player.next() }
                 .accessibilityLabel("Next")
-            Spacer()
-            ToggleIconButton(symbol: player.repeatMode.symbol, isOn: player.repeatMode != .off) {
+            Spacer(minLength: 0)
+            SkipButton(symbol: "goforward.10") { player.seek(to: min(player.clock.duration, player.clock.currentTime + 10)) }
+                .accessibilityLabel("Forward 10 seconds")
+            Spacer(minLength: 0)
+            ToggleIconButton(symbol: player.repeatMode.symbol, isOn: player.repeatMode != .off, size: 17) {
                 Haptics.selection()
                 withAnimation(Motion.snappy) { player.cycleRepeat() }
             }
             .accessibilityLabel("Repeat")
         }
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 28)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 14)
     }
 
-    private var volumeRow: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
-            SystemVolumeSlider().frame(height: 30)
-            Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
+    private var chipRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ChipButton(symbol: sleep.isActive ? "moon.fill" : "moon", title: sleep.shortLabel, active: sleep.isActive) {
+                    showSleep = true
+                }
+                .accessibilityIdentifier("sleepButton")
+                EQChip(eq: player.equalizer) { showEQ = true }
+                    .accessibilityIdentifier("eqButton")
+                ChipButton(symbol: "car.fill", title: "Car") { showCar = true }
+                    .accessibilityIdentifier("carButton")
+                DevicesChip()
+                if let track = player.current {
+                    let offline = LocalStore.isDownloaded(track.id)
+                    HStack(spacing: 5) {
+                        Image(systemName: offline ? "arrow.down.circle.fill" : "dot.radiowaves.left.and.right")
+                            .font(.system(size: 10, weight: .bold))
+                        Text(offline ? "AAC · Offline" : "AAC · Stream")
+                            .font(.system(size: 11, weight: .bold).monospaced())
+                    }
+                    .foregroundStyle(.white.opacity(0.6))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .overlay(Capsule().stroke(Color.white.opacity(0.14), style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                    DownloadButton(track: track, size: 22)
+                        .frame(width: 34, height: 34)
+                }
+            }
+            .padding(.horizontal, 24)
         }
     }
 
-    private var bottomBar: some View {
-        HStack {
-            ToggleIconButton(symbol: showLyrics ? "quote.bubble.fill" : "quote.bubble", isOn: showLyrics, size: 19) {
-                Haptics.selection()
-                withAnimation(Motion.smooth) { showLyrics.toggle() }
+    private var upNextHandle: some View {
+        Button {
+            Haptics.selection()
+            showQueue = true
+        } label: {
+            VStack(spacing: 4) {
+                Capsule().fill(Color.white.opacity(0.35)).frame(width: 34, height: 4)
+                Group {
+                    if let next = player.upNext.first {
+                        Text("Up next · ").foregroundStyle(.white.opacity(0.5)) + Text(next.title).foregroundStyle(.white.opacity(0.85))
+                    } else {
+                        Text("Queue").foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+                .font(.system(size: 12, weight: .semibold))
+                .lineLimit(1)
+                .padding(.horizontal, 40)
             }
-            .accessibilityIdentifier("lyricsButton")
-            .accessibilityLabel("Lyrics")
-            Spacer()
-            AirPlayButton().frame(width: 40, height: 40)
-            Spacer()
-            EQIconButton(eq: player.equalizer) {
-                Haptics.selection()
-                showEQ = true
-            }
-            .accessibilityIdentifier("eqButton")
-            Spacer()
-            ToggleIconButton(symbol: "list.bullet", isOn: false, size: 19) {
-                Haptics.selection()
-                showQueue = true
-            }
-            .accessibilityIdentifier("queueButton")
-            .accessibilityLabel("Queue")
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(PressableStyle(scale: 0.97))
+        .simultaneousGesture(DragGesture(minimumDistance: 12).onEnded { v in
+            if v.translation.height < -24 { Haptics.selection(); showQueue = true }
+        })
+    }
+}
+
+/// ±10 second skip button.
+private struct SkipButton: View {
+    let symbol: String
+    let action: () -> Void
+    @State private var spin = false
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+            withAnimation(.easeOut(duration: 0.12)) { spin = true }
+            withAnimation(Motion.bouncy.delay(0.12)) { spin = false }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 21, weight: .semibold))
+                .rotationEffect(.degrees(spin ? (symbol.hasPrefix("go") && symbol.contains("forward") ? 28 : -28) : 0))
+                .frame(width: 40, height: 48)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle(scale: 0.82))
+    }
+}
+
+private struct EQChip: View {
+    @ObservedObject var eq: Equalizer
+    let action: () -> Void
+
+    var body: some View {
+        let on = eq.enabled && eq.preset != .flat
+        ChipButton(symbol: "slider.vertical.3", title: on ? (eq.preset?.name ?? "Custom") : "EQ", active: on, action: action)
+            .accessibilityLabel("Equalizer")
     }
 }
 
@@ -379,7 +488,7 @@ struct ToggleIconButton: View {
                 .font(.system(size: size, weight: .semibold))
                 .foregroundStyle(isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.6)))
                 .symbolMorph()
-                .frame(width: 42, height: 42)
+                .frame(width: 36, height: 36)
                 .background(Circle().fill(Theme.accent.opacity(isOn ? 0.16 : 0)))
                 .animation(Motion.snappy, value: isOn)
                 .contentShape(Circle())
@@ -403,22 +512,12 @@ struct NudgeButton: View {
             withAnimation(Motion.bouncy.delay(0.1)) { nudge = false }
         } label: {
             Image(systemName: symbol)
-                .font(.system(size: 30, weight: .semibold))
+                .font(.system(size: 26, weight: .semibold))
                 .offset(x: nudge ? direction * 8 : 0)
-                .frame(width: 56, height: 56)
+                .frame(width: 46, height: 52)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle(scale: 0.82))
-    }
-}
-
-private struct EQIconButton: View {
-    @ObservedObject var eq: Equalizer
-    let action: () -> Void
-
-    var body: some View {
-        ToggleIconButton(symbol: "slider.vertical.3", isOn: eq.enabled && eq.preset != .flat, size: 19, action: action)
-            .accessibilityLabel("Equalizer")
     }
 }
 
@@ -539,6 +638,7 @@ struct LyricsView: View {
             lyrics = await LyricsService.shared.lyrics(for: track)
             withAnimation(Motion.fade) { loading = false }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("lyricsView")
     }
 
@@ -688,6 +788,7 @@ struct QueueView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("queueSheet")
     }
 }
@@ -795,6 +896,7 @@ struct EqualizerView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("eqSheet")
     }
 }

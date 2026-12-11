@@ -118,13 +118,13 @@ struct HeartButton: View {
         } label: {
             ZStack {
                 Circle()
-                    .stroke(Theme.accent.opacity(burst ? 0 : 0.6), lineWidth: burst ? 1 : 6)
+                    .stroke(Theme.love.opacity(burst ? 0 : 0.6), lineWidth: burst ? 1 : 6)
                     .scaleEffect(burst ? 1.8 : 0.4)
                     .opacity(burst ? 1 : 0)
                     .animation(burst ? .easeOut(duration: 0.4) : nil, value: burst)
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .font(.system(size: size, weight: .semibold))
-                    .foregroundStyle(liked ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.primary.opacity(0.85)))
+                    .foregroundStyle(liked ? AnyShapeStyle(Theme.love) : AnyShapeStyle(Color.primary.opacity(0.85)))
                     .scaleEffect(burst ? 1.25 : 1)
                     .animation(Motion.bouncy, value: burst)
                     .symbolMorph()

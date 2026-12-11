@@ -10,14 +10,96 @@ struct LibraryView: View {
     @State private var renameTarget: Playlist?
     @State private var renameText = ""
     @State private var showSpotifyImport = false
+    @State private var section: LibrarySection = .playlists
+    @AppStorage("libraryGrid") private var gridLayout = true
 
     private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
+                header
                 if !network.isOnlinePublished { OfflineBanner() }
 
+                switch section {
+                case .playlists: playlistsSection
+                case .history: HistorySection()
+                case .stats: StatsSection()
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+            .animation(Motion.smooth, value: section)
+        }
+        .background(Theme.background.ignoresSafeArea())
+        .toolbar(.hidden, for: .navigationBar)
+        .alert("New Playlist", isPresented: $showNewPlaylist) {
+            TextField("Name", text: $newPlaylistName)
+            Button("Cancel", role: .cancel) {}
+            Button("Create") {
+                Haptics.success()
+                withAnimation(Motion.smooth) { library.createPlaylist(named: newPlaylistName) }
+            }
+        }
+        .sheet(isPresented: $showSpotifyImport) { SpotifyImportView() }
+        .alert("Rename Playlist", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { if let t = renameTarget { library.rename(t.id, to: renameText) } }
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(alignment: .bottom) {
+                Text("Library").font(.display(42))
+                Spacer()
+                if section == .playlists {
+                    Button {
+                        Haptics.selection()
+                        withAnimation(Motion.snappy) { gridLayout.toggle() }
+                    } label: {
+                        Image(systemName: gridLayout ? "list.bullet" : "square.grid.2x2")
+                            .font(.system(size: 15, weight: .bold))
+                            .symbolMorph()
+                            .frame(width: 38, height: 38)
+                            .background(.ultraThinMaterial, in: Circle())
+                            .overlay(Circle().stroke(Color.white.opacity(0.12)))
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.88))
+                    .accessibilityLabel(gridLayout ? "Show as list" : "Show as grid")
+                    .transition(.scale.combined(with: .opacity))
+                }
+                Button {
+                    Haptics.tap()
+                    newPlaylistName = ""
+                    showNewPlaylist = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(.white))
+                }
+                .buttonStyle(PressableStyle(scale: 0.85))
+                .accessibilityIdentifier("newPlaylist")
+                .accessibilityLabel("New playlist")
+            }
+            .foregroundStyle(.white)
+            .padding(.top, 8)
+
+            HStack(spacing: 8) {
+                ForEach(LibrarySection.allCases) { s in
+                    ChipButton(symbol: s.symbol, title: s.rawValue, active: s == section) {
+                        withAnimation(Motion.smooth) { section = s }
+                    }
+                    .accessibilityIdentifier("section-\(s.rawValue)")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var playlistsSection: some View {
                 HStack(spacing: 14) {
                     NavigationLink { LikedSongsView() } label: {
                         LibraryTile(symbol: "heart.fill", colors: [Theme.accent, Theme.accentSecondary],
@@ -76,24 +158,7 @@ struct LibraryView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        SectionHeader("Playlists")
-                        Button {
-                            Haptics.tap()
-                            newPlaylistName = ""
-                            showNewPlaylist = true
-                        } label: {
-                            Image(systemName: "plus")
-                                .font(.headline.weight(.bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 34, height: 34)
-                                .background(Theme.accentGradient, in: Circle())
-                        }
-                        .buttonStyle(PressableStyle(scale: 0.85))
-                        .padding(.top, 10)
-                        .accessibilityIdentifier("newPlaylist")
-                        .accessibilityLabel("New playlist")
-                    }
+                    Text("Playlists").font(.display(24))
 
                     if library.playlists.isEmpty {
                         Button {
@@ -117,6 +182,18 @@ struct LibraryView: View {
                             .glassCard()
                         }
                         .buttonStyle(PressableStyle(scale: 0.98))
+                    } else if !gridLayout {
+                        VStack(spacing: 10) {
+                            ForEach(Array(library.playlists.enumerated()), id: \.element.id) { index, playlist in
+                                NavigationLink { PlaylistDetailView(playlistID: playlist.id) } label: {
+                                    PlaylistRow(playlist: playlist).foregroundStyle(.primary)
+                                }
+                                .buttonStyle(RowPressStyle())
+                                .contextMenu { playlistMenu(playlist) }
+                                .appearAnimation(index: index)
+                            }
+                        }
+                        .transition(.opacity)
                     } else {
                         LazyVGrid(columns: columns, spacing: 18) {
                             ForEach(Array(library.playlists.enumerated()), id: \.element.id) { index, playlist in
@@ -124,39 +201,134 @@ struct LibraryView: View {
                                     PlaylistCard(playlist: playlist)
                                 }
                                 .buttonStyle(PressableStyle(scale: 0.96))
-                                .contextMenu {
-                                    Button { renameText = playlist.name; renameTarget = playlist } label: { Label("Rename", systemImage: "pencil") }
-                                    Button(role: .destructive) { withAnimation(Motion.smooth) { library.delete(playlist.id) } } label: {
-                                        Label("Delete Playlist", systemImage: "trash")
-                                    }
-                                }
+                                .contextMenu { playlistMenu(playlist) }
                                 .appearAnimation(index: index)
                             }
                         }
                     }
                 }
+    }
+
+    @ViewBuilder private func playlistMenu(_ playlist: Playlist) -> some View {
+        Button { renameText = playlist.name; renameTarget = playlist } label: { Label("Rename", systemImage: "pencil") }
+        Button(role: .destructive) { withAnimation(Motion.smooth) { library.delete(playlist.id) } } label: {
+            Label("Delete Playlist", systemImage: "trash")
+        }
+    }
+}
+
+enum LibrarySection: String, CaseIterable, Identifiable {
+    case playlists = "Playlists", history = "History", stats = "Stats"
+    var id: String { rawValue }
+    var symbol: String { ["music.note.list", "clock.arrow.circlepath", "chart.bar.fill"][Self.allCases.firstIndex(of: self)!] }
+}
+
+/// Everything you've played recently, newest first.
+private struct HistorySection: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var player: PlayerController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if library.recent.isEmpty {
+                EmptyStateView(symbol: "clock", title: "No history yet", message: "Songs you play show up here.")
+            } else {
+                HStack {
+                    Text("Recently played").font(.display(24))
+                    Spacer()
+                    Button {
+                        Haptics.medium()
+                        player.play(library.recent, startAt: 0)
+                    } label: {
+                        Label("Play all", systemImage: "play.fill").font(.subheadline.weight(.bold)).glassChip()
+                    }
+                    .buttonStyle(PressableStyle())
+                }
+                ForEach(Array(library.recent.enumerated()), id: \.element.id) { index, track in
+                    TrackRow(track: track, index: index) { player.play(library.recent, startAt: index) }
+                }
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
-            .animation(Motion.smooth, value: downloads.activeCount > 0)
-            .animation(Motion.smooth, value: library.playlists.count)
         }
-        .background(Theme.background.ignoresSafeArea())
-        .navigationTitle("Library")
-        .alert("New Playlist", isPresented: $showNewPlaylist) {
-            TextField("Name", text: $newPlaylistName)
-            Button("Cancel", role: .cancel) {}
-            Button("Create") {
-                Haptics.success()
-                withAnimation(Motion.smooth) { library.createPlaylist(named: newPlaylistName) }
+        .transition(.opacity)
+    }
+}
+
+/// Listening stats built from your library on this phone.
+private struct StatsSection: View {
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var downloads: DownloadManager
+    @State private var bytes: Int64 = 0
+
+    private var topArtists: [(name: String, count: Int, track: Track)] {
+        var counts: [String: (Int, Track)] = [:]
+        for t in library.recent + library.liked {
+            let c = counts[t.artist]?.0 ?? 0
+            counts[t.artist] = (c + 1, counts[t.artist]?.1 ?? t)
+        }
+        return counts.map { (name: $0.key, count: $0.value.0, track: $0.value.1) }
+            .sorted { $0.count > $1.count }
+            .prefix(5)
+            .map { $0 }
+    }
+
+    private var minutesInHistory: Int { Int(library.recent.reduce(0) { $0 + $1.duration } / 60) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                StatTile(value: "\(library.liked.count)", label: "Liked songs", symbol: "heart.fill", tint: Theme.love)
+                StatTile(value: "\(downloads.downloaded.count)", label: "Offline songs", symbol: "arrow.down.circle.fill", tint: Color(red: 0.1, green: 0.7, blue: 0.55))
+                StatTile(value: "\(minutesInHistory)", label: "Minutes in history", symbol: "clock.fill", tint: Theme.accent)
+                StatTile(value: ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file), label: "Storage used", symbol: "internaldrive.fill", tint: Theme.accentSecondary)
+            }
+            if !topArtists.isEmpty {
+                Text("Top artists").font(.display(24)).padding(.top, 6)
+                let maxCount = max(1, topArtists.first?.count ?? 1)
+                ForEach(Array(topArtists.enumerated()), id: \.element.name) { index, item in
+                    HStack(spacing: 12) {
+                        Text("\(index + 1)").font(.display(22).monospacedDigit()).foregroundStyle(.secondary).frame(width: 22)
+                        ArtworkView(track: item.track, cornerRadius: 22).frame(width: 44, height: 44)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            GeometryReader { geo in
+                                Capsule().fill(Theme.accentGradient)
+                                    .frame(width: max(8, geo.size.width * CGFloat(item.count) / CGFloat(maxCount)))
+                            }
+                            .frame(height: 5)
+                        }
+                        Text("\(item.count)").font(.caption.monospacedDigit().weight(.bold)).foregroundStyle(.secondary)
+                    }
+                    .appearAnimation(index: index)
+                }
             }
         }
-        .sheet(isPresented: $showSpotifyImport) { SpotifyImportView() }
-        .alert("Rename Playlist", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
-            TextField("Name", text: $renameText)
-            Button("Cancel", role: .cancel) {}
-            Button("Save") { if let t = renameTarget { library.rename(t.id, to: renameText) } }
+        .transition(.opacity)
+        .task { bytes = await Task.detached { LocalStore.offlineSizeBytes() }.value }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("statsSection")
+    }
+}
+
+private struct StatTile: View {
+    let value: String
+    let label: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(tint)
+                .frame(width: 32, height: 32)
+                .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            Text(value).font(.display(30)).lineLimit(1).minimumScaleFactor(0.6).contentTransition(.numericText())
+            Text(label).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Color.white.opacity(0.06)))
     }
 }
 

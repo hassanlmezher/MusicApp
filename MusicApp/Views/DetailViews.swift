@@ -112,6 +112,7 @@ struct AlbumDetailView: View {
                 withAnimation(Motion.fade) { self.error = error.localizedDescription }
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("albumDetail")
     }
 }
@@ -230,6 +231,7 @@ struct ArtistDetailView: View {
                 loaded = true
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("artistDetail")
     }
 

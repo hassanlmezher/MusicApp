@@ -4,23 +4,34 @@ import UIKit
 // MARK: - Design tokens
 
 enum Theme {
-    static let accent = Color(red: 0.98, green: 0.18, blue: 0.38)
-    static let accentSecondary = Color(red: 0.52, green: 0.16, blue: 0.92)
-    static let background = Color(red: 0.035, green: 0.035, blue: 0.045)
-    static let surface = Color(white: 0.085)
-    static let card = Color(white: 0.12)
-    static let stroke = Color.white.opacity(0.07)
+    /// Periwinkle accent with a violet partner, on deep charcoal.
+    static let accent = Color(red: 0.45, green: 0.56, blue: 1.0)
+    static let accentSecondary = Color(red: 0.66, green: 0.44, blue: 1.0)
+    static let love = Color(red: 1.0, green: 0.27, blue: 0.36)
+    static let background = Color(red: 0.055, green: 0.058, blue: 0.068)
+    static let surface = Color(red: 0.085, green: 0.088, blue: 0.1)
+    static let card = Color(red: 0.12, green: 0.125, blue: 0.14)
+    static let stroke = Color.white.opacity(0.08)
 
     static let accentGradient = LinearGradient(colors: [accent, accentSecondary],
                                                startPoint: .topLeading, endPoint: .bottomTrailing)
 
     /// Rotating tile colours for genre / browse cards.
     static let tilePalette: [Color] = [
-        Color(red: 0.93, green: 0.22, blue: 0.36), Color(red: 0.36, green: 0.27, blue: 0.94),
-        Color(red: 0.05, green: 0.62, blue: 0.55), Color(red: 0.96, green: 0.52, blue: 0.13),
-        Color(red: 0.12, green: 0.47, blue: 0.93), Color(red: 0.62, green: 0.20, blue: 0.75),
-        Color(red: 0.84, green: 0.33, blue: 0.20), Color(red: 0.18, green: 0.62, blue: 0.27),
+        Color(red: 0.36, green: 0.42, blue: 0.96), Color(red: 0.93, green: 0.30, blue: 0.42),
+        Color(red: 0.07, green: 0.60, blue: 0.56), Color(red: 0.95, green: 0.55, blue: 0.18),
+        Color(red: 0.55, green: 0.30, blue: 0.92), Color(red: 0.16, green: 0.52, blue: 0.90),
+        Color(red: 0.82, green: 0.36, blue: 0.24), Color(red: 0.20, green: 0.62, blue: 0.34),
     ]
+}
+
+// MARK: - Typography
+
+extension Font {
+    /// Tall condensed display face for screen titles and hero text.
+    static func display(_ size: CGFloat, weight: Font.Weight = .heavy) -> Font {
+        .system(size: size, weight: weight).width(.condensed)
+    }
 }
 
 // MARK: - Motion
@@ -110,6 +121,17 @@ extension View {
     /// Skeleton shimmer for loading placeholders.
     func shimmer(active: Bool = true) -> some View { modifier(Shimmer(active: active)) }
 
+    /// Small frosted capsule used for player chips and filters.
+    func glassChip(active: Bool = false) -> some View {
+        padding(.horizontal, 13)
+            .padding(.vertical, 8)
+            .background {
+                Capsule().fill(active ? AnyShapeStyle(Color.white) : AnyShapeStyle(.ultraThinMaterial))
+            }
+            .overlay(Capsule().stroke(Color.white.opacity(active ? 0 : 0.12)))
+            .foregroundStyle(active ? Color.black : Color.white)
+    }
+
     func glassCard(cornerRadius: CGFloat = 18) -> some View {
         background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).stroke(Theme.stroke))
@@ -186,7 +208,6 @@ struct AmbientBackground: View {
             let w = geo.size.width
             let h = geo.size.height
             ZStack {
-                Theme.background
                 Circle()
                     .fill(palette[0])
                     .frame(width: w * 1.3, height: w * 1.3)
@@ -205,6 +226,8 @@ struct AmbientBackground: View {
             }
             .blur(radius: 90)
             .opacity(0.75)
+            // Opaque base outside the faded layer so nothing behind the player shows through.
+            .background(Theme.background)
             .overlay(LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.35), .black.opacity(0.7)],
                                     startPoint: .top, endPoint: .bottom))
             .animation(.easeInOut(duration: 0.9), value: colors)
