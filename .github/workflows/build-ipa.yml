@@ -208,6 +208,8 @@ jobs:
           done
           grep -E "Test Case|error:|\*\* TEST|XCTAssert|failed" test.log | tail -60 > shots/test-summary.txt 2>/dev/null || true
           grep -iE "error|fail|resolve|stream|youtube" app.log | tail -80 > shots/app-log.txt 2>/dev/null || true
+          grep -E "error:|Unable to find|xcodebuild: error|BUILD FAILED|destination" test-build.log 2>/dev/null | head -80 > shots/test-build-errors.txt || true
+          grep -E "error:|BUILD FAILED" build.log 2>/dev/null | head -40 > shots/device-build-errors.txt || true
           ls -1 shots > shots/index.txt
           echo "${GITHUB_SHA}" > shots/commit.txt
           cd shots
