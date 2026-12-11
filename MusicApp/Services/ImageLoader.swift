@@ -16,7 +16,19 @@ actor ImageLoader {
         return URLSession(configuration: config)
     }()
 
+    private var palettes: [String: [Color]] = [:]
+
     init() { memory.countLimit = 300 }
+
+    /// Representative colours of an artwork, for ambient backgrounds.
+    func palette(for url: URL?, localFile: URL? = nil) async -> [Color] {
+        let key = localFile?.path ?? url?.absoluteString ?? ""
+        if let hit = palettes[key] { return hit }
+        guard let img = await image(for: url, localFile: localFile) else { return [] }
+        let colors = ArtworkPalette.colors(from: img)
+        palettes[key] = colors
+        return colors
+    }
 
     func image(for url: URL?, localFile: URL? = nil) async -> UIImage? {
         if let localFile {

@@ -58,10 +58,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 final class UIState: ObservableObject {
     @Published var showPlayer = false
     @Published var playlistSheet: TrackBatch?
-}
+    @Published var toast: Toast?
 
-enum Theme {
-    static let accent = Color(red: 0.98, green: 0.18, blue: 0.38)
-    static let background = Color(red: 0.04, green: 0.04, blue: 0.05)
-    static let card = Color(white: 0.11)
+    struct Toast: Identifiable, Equatable {
+        let id = UUID()
+        var symbol: String
+        var message: String
+        var isError = false
+    }
+
+    func show(_ message: String, symbol: String = "checkmark.circle.fill") {
+        toast = Toast(symbol: symbol, message: message)
+    }
 }

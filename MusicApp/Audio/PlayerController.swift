@@ -27,6 +27,8 @@ final class PlayerController: ObservableObject {
     @Published private(set) var isLoading = false
     @Published var errorMessage: String?
     @Published private(set) var shuffle = false
+    /// +1 when moving forward in the queue, -1 when going back (drives artwork slide direction).
+    @Published private(set) var transitionDirection = 1
     @Published var repeatMode: RepeatMode = .off {
         didSet { UserDefaults.standard.set(repeatMode.rawValue, forKey: "player.repeat") }
     }
@@ -224,6 +226,7 @@ final class PlayerController: ObservableObject {
         loadTask?.cancel()
         loadGeneration += 1
         let generation = loadGeneration
+        transitionDirection = index >= (currentIndex ?? 0) ? 1 : -1
         scheduleToken += 1
         playerNode.stop()
         file = nil

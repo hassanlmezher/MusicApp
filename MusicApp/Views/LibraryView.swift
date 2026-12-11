@@ -7,107 +7,256 @@ struct LibraryView: View {
 
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
+    @State private var renameTarget: Playlist?
+    @State private var renameText = ""
     @State private var showSpotifyImport = false
 
+    private let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
+
     var body: some View {
-        List {
-            if !network.isOnlinePublished {
-                OfflineBanner().listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-            }
-            Section {
-                NavigationLink {
-                    LikedSongsView()
-                } label: {
-                    LibraryTile(symbol: "heart.fill", color: Theme.accent, title: "Liked Songs", count: library.liked.count)
-                }
-                NavigationLink {
-                    DownloadsView()
-                } label: {
-                    LibraryTile(symbol: "arrow.down.circle.fill", color: .green, title: "Downloads",
-                                count: downloads.downloaded.count,
-                                badge: downloads.activeCount > 0 ? "\(downloads.activeCount) in progress" : nil)
-                }
-            }
-            .listRowBackground(Color.clear)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                if !network.isOnlinePublished { OfflineBanner() }
 
-            Section {
-                Button {
-                    newPlaylistName = ""
-                    showNewPlaylist = true
-                } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "plus")
-                            .font(.title3.bold())
-                            .foregroundStyle(Theme.accent)
-                            .frame(width: 56, height: 56)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-                        Text("New Playlist").foregroundStyle(Theme.accent)
+                HStack(spacing: 14) {
+                    NavigationLink { LikedSongsView() } label: {
+                        LibraryTile(symbol: "heart.fill", colors: [Theme.accent, Theme.accentSecondary],
+                                    title: "Liked Songs", subtitle: "\(library.liked.count) songs")
                     }
+                    .buttonStyle(PressableStyle(scale: 0.96))
+                    .accessibilityIdentifier("likedTile")
+
+                    NavigationLink { DownloadsView() } label: {
+                        LibraryTile(symbol: "arrow.down.circle.fill",
+                                    colors: [Color(red: 0.05, green: 0.68, blue: 0.55), Color(red: 0.1, green: 0.38, blue: 0.85)],
+                                    title: "Downloads",
+                                    subtitle: downloads.activeCount > 0 ? "\(downloads.activeCount) in progress" : "\(downloads.downloaded.count) songs")
+                    }
+                    .buttonStyle(PressableStyle(scale: 0.96))
+                    .accessibilityIdentifier("downloadsTile")
                 }
-                .buttonStyle(.plain)
-                .listRowBackground(Color.clear)
+                .appearAnimation()
 
                 Button {
+                    Haptics.tap()
                     showSpotifyImport = true
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: "square.and.arrow.down")
-                            .font(.title3.bold())
-                            .foregroundStyle(.green)
-                            .frame(width: 56, height: 56)
-                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
-                        Text("Import from Spotify").foregroundStyle(.green)
+                    HStack(spacing: 14) {
+                        Image(systemName: "square.and.arrow.down.fill")
+                            .font(.title3.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 46, height: 46)
+                            .background(LinearGradient(colors: [Color(red: 0.11, green: 0.73, blue: 0.33), Color(red: 0.05, green: 0.45, blue: 0.22)],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Import from Spotify").font(.headline)
+                            Text("Paste a playlist link to bring it here").font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
                     }
+                    .foregroundStyle(.primary)
+                    .padding(12)
+                    .glassCard()
                 }
-                .buttonStyle(.plain)
-                .listRowBackground(Color.clear)
+                .buttonStyle(PressableStyle(scale: 0.98))
+                .accessibilityIdentifier("spotifyImport")
+                .appearAnimation(index: 1)
 
-                ForEach(library.playlists) { playlist in
-                    NavigationLink {
-                        PlaylistDetailView(playlistID: playlist.id)
-                    } label: {
-                        PlaylistRow(playlist: playlist)
-                    }
-                    .listRowBackground(Color.clear)
+                if downloads.activeCount > 0 {
+                    NavigationLink { DownloadsView() } label: { ActiveDownloadsCard() }
+                        .buttonStyle(PressableStyle(scale: 0.98))
+                        .transition(.move(edge: .top).combined(with: .opacity))
                 }
-                .onDelete { library.deletePlaylists(at: $0) }
-            } header: {
-                SectionHeader("Playlists")
+
+                if !library.recent.isEmpty {
+                    RecentStrip(tracks: Array(library.recent.prefix(10)))
+                        .appearAnimation(index: 1)
+                }
+
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        SectionHeader("Playlists")
+                        Button {
+                            Haptics.tap()
+                            newPlaylistName = ""
+                            showNewPlaylist = true
+                        } label: {
+                            Image(systemName: "plus")
+                                .font(.headline.weight(.bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 34, height: 34)
+                                .background(Theme.accentGradient, in: Circle())
+                        }
+                        .buttonStyle(PressableStyle(scale: 0.85))
+                        .padding(.top, 10)
+                        .accessibilityIdentifier("newPlaylist")
+                        .accessibilityLabel("New playlist")
+                    }
+
+                    if library.playlists.isEmpty {
+                        Button {
+                            Haptics.tap()
+                            newPlaylistName = ""
+                            showNewPlaylist = true
+                        } label: {
+                            HStack(spacing: 14) {
+                                Image(systemName: "music.note.list")
+                                    .font(.title2)
+                                    .foregroundStyle(Theme.accentGradient)
+                                    .frame(width: 56, height: 56)
+                                    .background(Color.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("Create your first playlist").font(.headline)
+                                    Text("Collect songs and download them together.").font(.subheadline).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                            }
+                            .padding(14)
+                            .glassCard()
+                        }
+                        .buttonStyle(PressableStyle(scale: 0.98))
+                    } else {
+                        LazyVGrid(columns: columns, spacing: 18) {
+                            ForEach(Array(library.playlists.enumerated()), id: \.element.id) { index, playlist in
+                                NavigationLink { PlaylistDetailView(playlistID: playlist.id) } label: {
+                                    PlaylistCard(playlist: playlist)
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.96))
+                                .contextMenu {
+                                    Button { renameText = playlist.name; renameTarget = playlist } label: { Label("Rename", systemImage: "pencil") }
+                                    Button(role: .destructive) { withAnimation(Motion.smooth) { library.delete(playlist.id) } } label: {
+                                        Label("Delete Playlist", systemImage: "trash")
+                                    }
+                                }
+                                .appearAnimation(index: index)
+                            }
+                        }
+                    }
+                }
             }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+            .animation(Motion.smooth, value: downloads.activeCount > 0)
+            .animation(Motion.smooth, value: library.playlists.count)
         }
-        .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Library")
         .alert("New Playlist", isPresented: $showNewPlaylist) {
             TextField("Name", text: $newPlaylistName)
             Button("Cancel", role: .cancel) {}
-            Button("Create") { library.createPlaylist(named: newPlaylistName) }
+            Button("Create") {
+                Haptics.success()
+                withAnimation(Motion.smooth) { library.createPlaylist(named: newPlaylistName) }
+            }
         }
         .sheet(isPresented: $showSpotifyImport) { SpotifyImportView() }
+        .alert("Rename Playlist", isPresented: Binding(get: { renameTarget != nil }, set: { if !$0 { renameTarget = nil } })) {
+            TextField("Name", text: $renameText)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { if let t = renameTarget { library.rename(t.id, to: renameText) } }
+        }
     }
 }
 
 struct LibraryTile: View {
     let symbol: String
-    let color: Color
+    let colors: [Color]
     let title: String
-    let count: Int
-    var badge: String?
+    let subtitle: String
 
     var body: some View {
-        HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             Image(systemName: symbol)
-                .font(.title2)
+                .font(.system(size: 26, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(LinearGradient(colors: [color, color.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.headline)
-                Text(badge ?? "\(count) songs").font(.subheadline).foregroundStyle(badge == nil ? Color.secondary : Theme.accent)
+                .frame(width: 50, height: 50)
+                .background(Color.white.opacity(0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            Spacer(minLength: 18)
+            Text(title).font(.headline).foregroundStyle(.white)
+            Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.75))
+                .contentTransition(.numericText())
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
+        .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing),
+                    in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: (colors.first ?? .black).opacity(0.35), radius: 16, y: 8)
+    }
+}
+
+private struct ActiveDownloadsCard: View {
+    @EnvironmentObject private var downloads: DownloadManager
+
+    private var progress: Double {
+        let active = downloads.states.values.filter(\.isActive)
+        guard !active.isEmpty else { return 0 }
+        let sum = active.reduce(0.0) { acc, s in
+            if case .downloading(let p) = s { return acc + p }
+            if case .finishing = s { return acc + 1 }
+            return acc
+        }
+        return sum / Double(active.count)
+    }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ProgressRing(progress: progress, lineWidth: 4).frame(width: 34, height: 34)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Downloading \(downloads.activeCount) song\(downloads.activeCount == 1 ? "" : "s")")
+                    .font(.subheadline.weight(.semibold))
+                Text("Keeps going in the background").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        }
+        .foregroundStyle(.primary)
+        .padding(14)
+        .glassCard()
+    }
+}
+
+private struct RecentStrip: View {
+    let tracks: [Track]
+    @EnvironmentObject private var player: PlayerController
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHeader("Recently Played")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) {
+                    ForEach(Array(tracks.enumerated()), id: \.element.id) { index, track in
+                        Button {
+                            Haptics.selection()
+                            player.play(tracks, startAt: index)
+                        } label: {
+                            CoverCard(title: track.title, subtitle: track.artist,
+                                      url: track.artworkSmallURL ?? track.artworkURL, width: 112)
+                        }
+                        .buttonStyle(PressableStyle(scale: 0.95))
+                    }
+                }
+                .padding(.bottom, 6)
             }
         }
+    }
+}
+
+struct PlaylistCard: View {
+    let playlist: Playlist
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            PlaylistMosaic(tracks: playlist.tracks)
+                .aspectRatio(1, contentMode: .fit)
+                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playlist.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text("\(playlist.tracks.count) songs").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(.primary)
     }
 }
 
@@ -117,21 +266,24 @@ struct PlaylistRow: View {
         HStack(spacing: 12) {
             PlaylistMosaic(tracks: playlist.tracks).frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 3) {
-                Text(playlist.name).lineLimit(1)
+                Text(playlist.name).font(.body.weight(.medium)).lineLimit(1)
                 Text("\(playlist.tracks.count) songs").font(.subheadline).foregroundStyle(.secondary)
             }
+            Spacer()
         }
+        .contentShape(Rectangle())
     }
 }
 
 struct PlaylistMosaic: View {
     let tracks: [Track]
+
     var body: some View {
         let covers = Array(uniqueCovers.prefix(4))
-        Group {
-            if covers.count >= 4 {
-                GeometryReader { geo in
-                    let s = geo.size.width / 2
+        GeometryReader { geo in
+            let s = geo.size.width / 2
+            Group {
+                if covers.count >= 4 {
                     VStack(spacing: 0) {
                         HStack(spacing: 0) {
                             ArtworkView(track: covers[0], cornerRadius: 0).frame(width: s, height: s)
@@ -142,14 +294,20 @@ struct PlaylistMosaic: View {
                             ArtworkView(track: covers[3], cornerRadius: 0).frame(width: s, height: s)
                         }
                     }
+                } else if let first = covers.first {
+                    ArtworkView(track: first, cornerRadius: 0)
+                } else {
+                    ZStack {
+                        LinearGradient(colors: [Color(white: 0.2), Color(white: 0.1)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        Image(systemName: "music.note.list")
+                            .font(.system(size: geo.size.width * 0.3, weight: .semibold))
+                            .foregroundStyle(Theme.accentGradient)
+                    }
                 }
-            } else if let first = covers.first {
-                ArtworkView(track: first, cornerRadius: 0)
-            } else {
-                ArtworkView(url: nil, cornerRadius: 0, symbol: "music.note.list")
             }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var uniqueCovers: [Track] {
@@ -163,7 +321,7 @@ struct PlaylistMosaic: View {
 
 // MARK: - Track list screens
 
-/// Shared track list with offline filter, Play/Shuffle/Download-all actions.
+/// Shared track list with offline filter, Play/Shuffle/Download-all actions and swipe to delete.
 struct TrackListScreen<Header: View>: View {
     let title: String
     let tracks: [Track]
@@ -191,15 +349,17 @@ struct TrackListScreen<Header: View>: View {
 
     var body: some View {
         List {
-            VStack(spacing: 14) {
+            VStack(spacing: 18) {
                 header()
+                    .appearAnimation()
                 CollectionActions(tracks: visible)
-                Toggle(isOn: $offlineOnly) {
-                    Label("Downloaded only", systemImage: "arrow.down.circle")
-                        .font(.subheadline)
+                    .appearAnimation(index: 1)
+                HStack {
+                    FilterChip(title: "Downloaded only", symbol: "arrow.down.circle.fill", isOn: $offlineOnly)
+                    Spacer()
                 }
-                .tint(Theme.accent)
             }
+            .padding(.vertical, 6)
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
 
@@ -210,17 +370,77 @@ struct TrackListScreen<Header: View>: View {
             }
 
             ForEach(Array(visible.enumerated()), id: \.element.id) { index, track in
-                TrackRow(track: track) { player.play(visible, startAt: index) }
+                TrackRow(track: track, index: index) { player.play(visible, startAt: index) }
                     .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
             }
             .onDelete(perform: deleteAction)
             .onMove(perform: (onMove != nil && visible.count == tracks.count) ? onMove : nil)
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
-        .background(Theme.background)
+        .background(Theme.background.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
+        .animation(Motion.smooth, value: visible.map(\.id))
+    }
+}
+
+struct FilterChip: View {
+    let title: String
+    let symbol: String
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            withAnimation(Motion.snappy) { isOn.toggle() }
+        } label: {
+            Label(title, systemImage: isOn ? symbol : "line.3.horizontal.decrease.circle")
+                .font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .foregroundStyle(isOn ? Color.white : Color.secondary)
+                .background {
+                    Capsule().fill(isOn ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.08)))
+                }
+        }
+        .buttonStyle(PressableStyle(scale: 0.94))
+        .accessibilityIdentifier("offlineFilter")
+    }
+}
+
+/// Large header used by Liked / Downloads / playlist screens.
+struct CollectionHeader<Art: View>: View {
+    let title: String
+    let subtitle: String
+    @ViewBuilder var art: () -> Art
+
+    var body: some View {
+        VStack(spacing: 14) {
+            art()
+                .frame(width: 200, height: 200)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
+            VStack(spacing: 4) {
+                Text(title).font(.title2.bold()).multilineTextAlignment(.center)
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    .contentTransition(.numericText())
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+struct GradientArt: View {
+    let symbol: String
+    let colors: [Color]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
+            Image(systemName: symbol).font(.system(size: 70, weight: .semibold)).foregroundStyle(.white)
+        }
     }
 }
 
@@ -232,8 +452,9 @@ struct LikedSongsView: View {
                         emptySymbol: "heart", emptyTitle: "No liked songs",
                         emptyMessage: "Tap the heart on any song to save it here.",
                         onDelete: { offsets, source in library.removeLiked(at: offsets, in: source) }) {
-            LibraryTile(symbol: "heart.fill", color: Theme.accent, title: "Liked Songs", count: library.liked.count)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            CollectionHeader(title: "Liked Songs", subtitle: "\(library.liked.count) songs") {
+                GradientArt(symbol: "heart.fill", colors: [Theme.accent, Theme.accentSecondary])
+            }
         }
     }
 }
@@ -245,16 +466,15 @@ struct DownloadsView: View {
 
     var body: some View {
         TrackListScreen(title: "Downloads", tracks: downloads.downloaded,
-                        emptySymbol: "arrow.down.circle", emptyTitle: "No downloads",
+                        emptySymbol: "arrow.down.circle", emptyTitle: "No downloads yet",
                         emptyMessage: "Download songs, albums or playlists to listen in Airplane Mode.",
                         onDelete: { offsets, source in
                             offsets.map { source[$0] }.forEach { downloads.delete($0) }
                         }) {
-            HStack {
-                LibraryTile(symbol: "arrow.down.circle.fill", color: .green, title: "Downloads",
-                            count: downloads.downloaded.count)
-                Spacer()
-                Text(sizeText).font(.footnote).foregroundStyle(.secondary)
+            CollectionHeader(title: "Downloads",
+                             subtitle: "\(downloads.downloaded.count) songs" + (sizeText.isEmpty ? "" : " · \(sizeText)")) {
+                GradientArt(symbol: "arrow.down.circle.fill",
+                            colors: [Color(red: 0.05, green: 0.68, blue: 0.55), Color(red: 0.1, green: 0.38, blue: 0.85)])
             }
         }
         .toolbar {
@@ -266,6 +486,8 @@ struct DownloadsView: View {
         }
         .confirmationDialog("Remove all downloads?", isPresented: $confirmDeleteAll, titleVisibility: .visible) {
             Button("Remove All", role: .destructive) { downloads.deleteAll(); updateSize() }
+        } message: {
+            Text("Songs stay in your playlists but won't play offline.")
         }
         .onAppear(perform: updateSize)
         .onChange(of: downloads.downloaded.count) { _ in updateSize() }
@@ -273,7 +495,7 @@ struct DownloadsView: View {
 
     private func updateSize() {
         let bytes = LocalStore.offlineSizeBytes()
-        sizeText = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        sizeText = bytes > 0 ? ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) : ""
     }
 }
 
@@ -288,20 +510,15 @@ struct PlaylistDetailView: View {
         if let playlist = library.playlist(playlistID) {
             TrackListScreen(title: playlist.name, tracks: playlist.tracks,
                             emptySymbol: "music.note.list", emptyTitle: "Empty playlist",
-                            emptyMessage: "Add songs from Search using the ••• menu.",
+                            emptyMessage: "Add songs from Browse using the ••• menu.",
                             onDelete: { offsets, source in
                                 let ids = Set(offsets.map { source[$0].id })
                                 let absolute = IndexSet(playlist.tracks.enumerated().filter { ids.contains($0.element.id) }.map(\.offset))
                                 library.removeTracks(at: absolute, from: playlistID)
                             },
                             onMove: { from, to in library.moveTracks(from: from, to: to, in: playlistID) }) {
-                HStack(spacing: 14) {
-                    PlaylistMosaic(tracks: playlist.tracks).frame(width: 96, height: 96)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(playlist.name).font(.title2.bold()).lineLimit(2)
-                        Text("\(playlist.tracks.count) songs").font(.subheadline).foregroundStyle(.secondary)
-                    }
-                    Spacer()
+                CollectionHeader(title: playlist.name, subtitle: "\(playlist.tracks.count) songs") {
+                    PlaylistMosaic(tracks: playlist.tracks)
                 }
             }
             .toolbar {
@@ -332,34 +549,55 @@ struct PlaylistDetailView: View {
 struct AddToPlaylistSheet: View {
     let tracks: [Track]
     @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var ui: UIState
     @Environment(\.dismiss) private var dismiss
     @State private var newName = ""
+    @FocusState private var focused: Bool
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    HStack {
+                    HStack(spacing: 12) {
+                        Image(systemName: "plus")
+                            .font(.headline.weight(.bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(Theme.accentGradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                         TextField("New playlist name", text: $newName)
+                            .focused($focused)
                             .submitLabel(.done)
                             .onSubmit(create)
-                        Button("Create", action: create)
-                            .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
-                    }
-                }
-                Section("Your Playlists") {
-                    ForEach(library.playlists) { playlist in
-                        Button {
-                            library.add(tracks, to: playlist.id)
-                            dismiss()
-                        } label: {
-                            PlaylistRow(playlist: playlist)
+                        if !newName.trimmingCharacters(in: .whitespaces).isEmpty {
+                            Button("Create", action: create)
+                                .font(.subheadline.weight(.bold))
+                                .transition(.scale.combined(with: .opacity))
                         }
-                        .buttonStyle(.plain)
+                    }
+                    .animation(Motion.snappy, value: newName.isEmpty)
+                }
+                .listRowBackground(Color.white.opacity(0.05))
+
+                if !library.playlists.isEmpty {
+                    Section("Your Playlists") {
+                        ForEach(library.playlists) { playlist in
+                            Button {
+                                Haptics.success()
+                                library.add(tracks, to: playlist.id)
+                                ui.show("Added to \(playlist.name)", symbol: "music.note.list")
+                                dismiss()
+                            } label: {
+                                PlaylistRow(playlist: playlist)
+                            }
+                            .buttonStyle(.plain)
+                            .listRowBackground(Color.white.opacity(0.05))
+                        }
                     }
                 }
             }
-            .navigationTitle(tracks.count == 1 ? "Add \"\(tracks[0].title)\"" : "Add \(tracks.count) Songs")
+            .scrollContentBackground(.hidden)
+            .background(Theme.surface.ignoresSafeArea())
+            .navigationTitle(tracks.count == 1 ? "Add to Playlist" : "Add \(tracks.count) Songs")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -369,7 +607,9 @@ struct AddToPlaylistSheet: View {
 
     private func create() {
         guard !newName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        Haptics.success()
         library.createPlaylist(named: newName, tracks: tracks)
+        ui.show("Created \(newName.trimmingCharacters(in: .whitespaces))", symbol: "music.note.list")
         dismiss()
     }
 }

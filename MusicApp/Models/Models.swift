@@ -37,6 +37,12 @@ struct Artist: Codable, Identifiable, Hashable, Sendable {
     var fanCount: Int?
 }
 
+struct Genre: Codable, Identifiable, Hashable, Sendable {
+    let id: Int
+    var name: String
+    var pictureURL: URL?
+}
+
 struct Playlist: Codable, Identifiable, Hashable, Sendable {
     var id = UUID()
     var name: String

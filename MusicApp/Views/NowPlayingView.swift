@@ -2,192 +2,423 @@ import SwiftUI
 
 struct NowPlayingView: View {
     @EnvironmentObject private var player: PlayerController
-    @EnvironmentObject private var library: LibraryStore
-    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var ui: UIState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @Namespace private var ns
     @State private var showLyrics = false
     @State private var showQueue = false
     @State private var showEQ = false
+    @State private var palette: [Color] = []
+
+    // Interactive dismiss
     @State private var dragOffset: CGFloat = 0
+    // Artwork swipe-to-skip
+    @State private var artDrag: CGFloat = 0
+    @State private var dragAxis: Axis?
+
+    private var dragProgress: CGFloat { min(1, dragOffset / 400) }
 
     var body: some View {
-        ZStack {
-            background
-            if let track = player.current {
-                VStack(spacing: 0) {
-                    topBar(track)
-                    Group {
+        GeometryReader { geo in
+            ZStack {
+                AmbientBackground(colors: palette)
+
+                if let track = player.current {
+                    VStack(spacing: 0) {
+                        header
+                            .contentShape(Rectangle())
+                            .gesture(dismissDrag)
+
                         if showLyrics {
-                            LyricsView(track: track, clock: player.clock)
+                            compactHeader(track)
+                                .padding(.horizontal, 24)
+                                .padding(.top, 6)
                                 .transition(.opacity)
+                            LyricsView(track: track, clock: player.clock)
+                                .transition(.opacity.combined(with: .move(edge: .bottom)))
                         } else {
                             artwork(track)
+                                .frame(maxHeight: .infinity)
+                            titleRow(track)
+                                .padding(.horizontal, 28)
                                 .transition(.opacity)
                         }
-                    }
-                    .frame(maxHeight: .infinity)
 
-                    titleRow(track)
-                        .padding(.horizontal, 28)
-                    Scrubber(clock: player.clock) { player.seek(to: $0) }
-                        .padding(.horizontal, 28)
-                        .padding(.top, 14)
-                    transport
-                        .padding(.top, 8)
-                    bottomBar(track)
-                        .padding(.horizontal, 36)
-                        .padding(.top, 14)
-                        .padding(.bottom, 8)
-                }
-            } else {
-                Text("Nothing playing").foregroundStyle(.secondary)
-            }
-        }
-        .offset(y: dragOffset)
-        .gesture(
-            DragGesture()
-                .onChanged { v in dragOffset = max(0, v.translation.height) }
-                .onEnded { v in
-                    if v.translation.height > 140 || v.predictedEndTranslation.height > 400 {
-                        dismiss()
-                    } else {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { dragOffset = 0 }
+                        VStack(spacing: 0) {
+                            Scrubber(clock: player.clock) { player.seek(to: $0) }
+                                .padding(.horizontal, 28)
+                                .padding(.top, 14)
+                            transport
+                                .padding(.top, 6)
+                            volumeRow
+                                .padding(.horizontal, 28)
+                                .padding(.top, 18)
+                            bottomBar
+                                .padding(.horizontal, 40)
+                                .padding(.top, 16)
+                                .padding(.bottom, max(8, geo.safeAreaInsets.bottom > 0 ? 4 : 12))
+                        }
+                        .contentShape(Rectangle())
+                        .gesture(dismissDrag)
                     }
+                    .padding(.top, geo.safeAreaInsets.top)
+                    .padding(.bottom, geo.safeAreaInsets.bottom)
+                } else {
+                    VStack(spacing: 12) {
+                        header
+                        Spacer()
+                        EmptyStateView(symbol: "music.note", title: "Nothing playing", message: "Pick a song to start listening.")
+                        Spacer()
+                    }
+                    .padding(.top, geo.safeAreaInsets.top)
                 }
-        )
-        .sheet(isPresented: $showQueue) { QueueView().presentationDetents([.medium, .large]) }
-        .sheet(isPresented: $showEQ) { EqualizerView(eq: player.equalizer).presentationDetents([.medium, .large]) }
-        .animation(.easeInOut(duration: 0.25), value: showLyrics)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: dragOffset > 0 ? min(44, 12 + dragOffset / 6) : 0, style: .continuous))
+            .scaleEffect(1 - dragProgress * 0.07, anchor: .top)
+            .offset(y: dragOffset)
+            .shadow(color: .black.opacity(dragOffset > 0 ? 0.5 : 0), radius: 30)
+            .ignoresSafeArea()
+        }
+        .background(Color.black.opacity(0.55 * (1 - dragProgress)).ignoresSafeArea())
+        .sheet(isPresented: $showQueue) {
+            QueueView()
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: $showEQ) {
+            EqualizerView(eq: player.equalizer)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+        }
+        .task(id: player.current?.id) {
+            guard let track = player.current else { return }
+            let colors = await ImageLoader.shared.palette(for: track.artworkSmallURL ?? track.artworkURL,
+                                                          localFile: LocalStore.localArtwork(for: track.id))
+            withAnimation(.easeInOut(duration: 0.9)) { palette = colors }
+        }
+        .accessibilityIdentifier("nowPlaying")
+    }
+
+    // MARK: Gestures
+
+    private var dismissDrag: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { v in
+                guard v.translation.height > 0, abs(v.translation.height) > abs(v.translation.width) else { return }
+                dragOffset = v.translation.height
+            }
+            .onEnded { v in finishDismissDrag(v) }
+    }
+
+    private func finishDismissDrag(_ v: DragGesture.Value) {
+        if dragOffset > 150 || (dragOffset > 20 && v.predictedEndTranslation.height > 450) {
+            Haptics.soft()
+            ui.showPlayer = false
+        } else {
+            withAnimation(Motion.bouncy) { dragOffset = 0 }
+        }
+    }
+
+    private var artworkGesture: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { v in
+                if dragAxis == nil {
+                    dragAxis = abs(v.translation.width) > abs(v.translation.height) ? .horizontal : .vertical
+                }
+                if dragAxis == .horizontal {
+                    artDrag = v.translation.width
+                } else if v.translation.height > 0 {
+                    dragOffset = v.translation.height
+                }
+            }
+            .onEnded { v in
+                defer { dragAxis = nil }
+                if dragAxis == .horizontal {
+                    let w = v.translation.width
+                    let predicted = v.predictedEndTranslation.width
+                    if w < -90 || predicted < -260 {
+                        Haptics.tap()
+                        player.next()
+                    } else if w > 90 || predicted > 260 {
+                        Haptics.tap()
+                        player.previous()
+                    }
+                    withAnimation(Motion.bouncy) { artDrag = 0 }
+                } else {
+                    finishDismissDrag(v)
+                }
+            }
     }
 
     // MARK: Pieces
 
-    private var background: some View {
-        ZStack {
-            Theme.background
-            if let track = player.current {
-                ArtworkView(track: track, large: true, cornerRadius: 0)
-                    .scaleEffect(1.6)
-                    .blur(radius: 70)
-                    .opacity(0.55)
-                    .id(track.id)
-                    .transition(.opacity)
-            }
-            LinearGradient(colors: [.black.opacity(0.15), .black.opacity(0.75)], startPoint: .top, endPoint: .bottom)
-        }
-        .ignoresSafeArea()
-        .animation(.easeInOut(duration: 0.5), value: player.current?.id)
-    }
-
-    private func topBar(_ track: Track) -> some View {
+    private var header: some View {
         HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down").font(.title3.weight(.semibold))
-                    .frame(width: 44, height: 44)
+            Button {
+                Haptics.soft()
+                ui.showPlayer = false
+            } label: {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 17, weight: .bold))
+                    .frame(width: 40, height: 40)
+                    .background(Color.white.opacity(0.1), in: Circle())
             }
+            .buttonStyle(PressableStyle(scale: 0.85))
+            .accessibilityIdentifier("closePlayer")
+            .accessibilityLabel("Close player")
+
             Spacer()
             VStack(spacing: 1) {
-                Text("PLAYING FROM").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                Text(track.album.isEmpty ? track.artist : track.album).font(.footnote.weight(.semibold)).lineLimit(1)
+                Capsule().fill(Color.white.opacity(0.35)).frame(width: 36, height: 5).padding(.bottom, 6)
+                Text("PLAYING FROM").font(.system(size: 10, weight: .bold)).kerning(1).foregroundStyle(.secondary)
+                Text(player.current.map { $0.album.isEmpty ? $0.artist : $0.album } ?? "")
+                    .font(.footnote.weight(.semibold)).lineLimit(1)
             }
+            .frame(maxWidth: 220)
             Spacer()
-            TrackMenu(track: track) {
-                Image(systemName: "ellipsis").font(.title3.weight(.semibold))
-                    .frame(width: 44, height: 44)
+
+            if let track = player.current {
+                TrackMenu(track: track) {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .bold))
+                        .frame(width: 40, height: 40)
+                        .background(Color.white.opacity(0.1), in: Circle())
+                }
+            } else {
+                Color.clear.frame(width: 40, height: 40)
             }
         }
         .foregroundStyle(.primary)
-        .padding(.horizontal, 12)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
     }
 
     private func artwork(_ track: Track) -> some View {
         GeometryReader { geo in
-            let side = min(geo.size.width - 56, geo.size.height - 20)
-            ArtworkView(track: track, large: true, cornerRadius: 14)
-                .frame(width: side, height: side)
-                .shadow(color: .black.opacity(0.55), radius: 30, y: 16)
-                .scaleEffect(player.isPlaying ? 1 : 0.86)
-                .animation(.spring(response: 0.45, dampingFraction: 0.75), value: player.isPlaying)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .overlay {
-                    if player.isLoading {
-                        ProgressView().controlSize(.large).tint(.white)
+            let side = max(120, min(geo.size.width - 56, geo.size.height - 24))
+            ZStack {
+                ArtworkView(track: track, large: true, cornerRadius: 18)
+                    .frame(width: side, height: side)
+                    .matchedGeometryEffect(id: "artwork-\(track.id)", in: ns)
+                    .shadow(color: (palette.first ?? .black).opacity(0.55), radius: 40, y: 22)
+                    .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
+                    .id(track.id)
+                    .transition(artworkTransition)
+                    .overlay {
+                        if player.isLoading {
+                            ZStack {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.black.opacity(0.35))
+                                ProgressView().controlSize(.large).tint(.white)
+                            }
+                            .frame(width: side, height: side)
+                            .transition(.opacity)
+                        }
                     }
-                }
+            }
+            .scaleEffect(player.isPlaying || player.isLoading ? 1 : 0.84)
+            .offset(x: artDrag)
+            .rotation3DEffect(.degrees(reduceMotion ? 0 : Double(artDrag / 18)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
+            .opacity(1 - min(0.5, abs(artDrag) / 500))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(Motion.bouncy, value: player.isPlaying)
+            .animation(Motion.smooth, value: track.id)
+            .animation(Motion.fade, value: player.isLoading)
+            .contentShape(Rectangle())
+            .gesture(artworkGesture)
+            .onTapGesture(count: 2) {
+                Haptics.tap()
+                player.togglePlayPause()
+            }
+        }
+        .accessibilityIdentifier("artwork")
+    }
+
+    private var artworkTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        let forward = player.transitionDirection >= 0
+        return .asymmetric(
+            insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity).combined(with: .scale(scale: 0.9)),
+            removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity).combined(with: .scale(scale: 0.9))
+        )
+    }
+
+    private func compactHeader(_ track: Track) -> some View {
+        HStack(spacing: 14) {
+            ArtworkView(track: track, cornerRadius: 10)
+                .frame(width: 62, height: 62)
+                .matchedGeometryEffect(id: "artwork-\(track.id)", in: ns)
+                .shadow(color: .black.opacity(0.4), radius: 10, y: 5)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(track.title).font(.headline).lineLimit(1)
+                Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            HeartButton(track: track, size: 20)
         }
     }
 
     private func titleRow(_ track: Track) -> some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: 6) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(track.title).font(.title2.bold()).lineLimit(1)
-                Text(track.artist).font(.title3).foregroundStyle(.secondary).lineLimit(1)
+                Text(track.title)
+                    .font(.title2.bold())
+                    .lineLimit(1)
+                    .id("title-\(track.id)")
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                Text(track.artist)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .id("artist-\(track.id)")
+                    .transition(.opacity)
             }
+            .animation(Motion.smooth, value: track.id)
+            .accessibilityIdentifier("nowPlayingTitle")
             Spacer()
-            Button { library.toggleLike(track) } label: {
-                Image(systemName: library.isLiked(track) ? "heart.fill" : "heart")
-                    .font(.title2)
-                    .foregroundStyle(library.isLiked(track) ? Theme.accent : .primary)
-                    .frame(width: 40, height: 40)
-            }
-            .buttonStyle(.plain)
-            DownloadButton(track: track, size: 28)
+            HeartButton(track: track, size: 24)
+            DownloadButton(track: track, size: 26)
         }
     }
 
     private var transport: some View {
         HStack {
-            Button { player.toggleShuffle() } label: {
-                Image(systemName: "shuffle").font(.title3)
-                    .foregroundStyle(player.shuffle ? Theme.accent : .secondary)
+            ToggleIconButton(symbol: "shuffle", isOn: player.shuffle) {
+                Haptics.selection()
+                withAnimation(Motion.snappy) { player.toggleShuffle() }
             }
+            .accessibilityLabel("Shuffle")
             Spacer()
-            Button { player.previous() } label: { Image(systemName: "backward.fill").font(.system(size: 30)) }
+            NudgeButton(symbol: "backward.fill", direction: -1) { player.previous() }
+                .accessibilityLabel("Previous")
             Spacer()
-            Button { player.togglePlayPause() } label: {
+            Button {
+                Haptics.medium()
+                player.togglePlayPause()
+            } label: {
                 ZStack {
-                    Circle().fill(.white).frame(width: 74, height: 74)
+                    Circle()
+                        .fill(.white)
+                        .frame(width: 78, height: 78)
+                        .shadow(color: (palette.first ?? Theme.accent).opacity(0.5), radius: 20, y: 8)
                     if player.isLoading {
-                        ProgressView().tint(.black)
+                        ProgressView().tint(.black).transition(.opacity)
                     } else {
                         Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.system(size: 30, weight: .bold))
+                            .font(.system(size: 32, weight: .bold))
                             .foregroundStyle(.black)
                             .offset(x: player.isPlaying ? 0 : 2)
+                            .symbolMorph()
                     }
                 }
+                .animation(Motion.snappy, value: player.isLoading)
             }
+            .buttonStyle(PressableStyle(scale: 0.9))
+            .accessibilityIdentifier("playPause")
+            .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
             Spacer()
-            Button { player.next() } label: { Image(systemName: "forward.fill").font(.system(size: 30)) }
+            NudgeButton(symbol: "forward.fill", direction: 1) { player.next() }
+                .accessibilityLabel("Next")
             Spacer()
-            Button { player.cycleRepeat() } label: {
-                Image(systemName: player.repeatMode.symbol).font(.title3)
-                    .foregroundStyle(player.repeatMode == .off ? .secondary : Theme.accent)
+            ToggleIconButton(symbol: player.repeatMode.symbol, isOn: player.repeatMode != .off) {
+                Haptics.selection()
+                withAnimation(Motion.snappy) { player.cycleRepeat() }
             }
+            .accessibilityLabel("Repeat")
         }
-        .buttonStyle(.plain)
         .foregroundStyle(.primary)
-        .padding(.horizontal, 30)
+        .padding(.horizontal, 28)
     }
 
-    private func bottomBar(_ track: Track) -> some View {
-        HStack {
-            Button { showLyrics.toggle() } label: {
-                Image(systemName: "quote.bubble\(showLyrics ? ".fill" : "")")
-                    .foregroundStyle(showLyrics ? Theme.accent : .secondary)
-            }
-            Spacer()
-            Button { showEQ = true } label: {
-                Image(systemName: "slider.vertical.3")
-                    .foregroundStyle(player.equalizer.enabled ? Theme.accent : .secondary)
-            }
-            Spacer()
-            Button { showQueue = true } label: {
-                Image(systemName: "list.bullet").foregroundStyle(.secondary)
-            }
+    private var volumeRow: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "speaker.fill").font(.caption).foregroundStyle(.secondary)
+            SystemVolumeSlider().frame(height: 30)
+            Image(systemName: "speaker.wave.3.fill").font(.caption).foregroundStyle(.secondary)
         }
-        .font(.title3)
-        .buttonStyle(.plain)
+    }
+
+    private var bottomBar: some View {
+        HStack {
+            ToggleIconButton(symbol: showLyrics ? "quote.bubble.fill" : "quote.bubble", isOn: showLyrics, size: 19) {
+                Haptics.selection()
+                withAnimation(Motion.smooth) { showLyrics.toggle() }
+            }
+            .accessibilityIdentifier("lyricsButton")
+            .accessibilityLabel("Lyrics")
+            Spacer()
+            AirPlayButton().frame(width: 40, height: 40)
+            Spacer()
+            EQIconButton(eq: player.equalizer) {
+                Haptics.selection()
+                showEQ = true
+            }
+            .accessibilityIdentifier("eqButton")
+            Spacer()
+            ToggleIconButton(symbol: "list.bullet", isOn: false, size: 19) {
+                Haptics.selection()
+                showQueue = true
+            }
+            .accessibilityIdentifier("queueButton")
+            .accessibilityLabel("Queue")
+        }
+    }
+}
+
+// MARK: - Buttons
+
+struct ToggleIconButton: View {
+    let symbol: String
+    var isOn: Bool
+    var size: CGFloat = 20
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: size, weight: .semibold))
+                .foregroundStyle(isOn ? AnyShapeStyle(Theme.accent) : AnyShapeStyle(Color.white.opacity(0.6)))
+                .symbolMorph()
+                .frame(width: 42, height: 42)
+                .background(Circle().fill(Theme.accent.opacity(isOn ? 0.16 : 0)))
+                .animation(Motion.snappy, value: isOn)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle(scale: 0.82))
+    }
+}
+
+/// Transport button that nudges in its direction when tapped.
+struct NudgeButton: View {
+    let symbol: String
+    let direction: CGFloat
+    let action: () -> Void
+    @State private var nudge = false
+
+    var body: some View {
+        Button {
+            Haptics.tap()
+            action()
+            withAnimation(.easeOut(duration: 0.1)) { nudge = true }
+            withAnimation(Motion.bouncy.delay(0.1)) { nudge = false }
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 30, weight: .semibold))
+                .offset(x: nudge ? direction * 8 : 0)
+                .frame(width: 56, height: 56)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle(scale: 0.82))
+    }
+}
+
+private struct EQIconButton: View {
+    @ObservedObject var eq: Equalizer
+    let action: () -> Void
+
+    var body: some View {
+        ToggleIconButton(symbol: "slider.vertical.3", isOn: eq.enabled && eq.preset != .flat, size: 19, action: action)
+            .accessibilityLabel("Equalizer")
     }
 }
 
@@ -203,39 +434,48 @@ struct Scrubber: View {
     private var shown: Double { dragging ? dragValue : clock.currentTime }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             GeometryReader { geo in
                 let width = geo.size.width
                 let fraction = clock.duration > 0 ? min(1, max(0, shown / clock.duration)) : 0
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.white.opacity(0.2))
-                    Capsule().fill(Color.white).frame(width: width * fraction)
+                    Capsule().fill(Color.white.opacity(dragging ? 1 : 0.85)).frame(width: width * fraction)
                 }
-                .frame(height: dragging ? 9 : 5)
+                .frame(height: dragging ? 10 : 5)
+                .scaleEffect(x: dragging ? 1.03 : 1, y: 1)
                 .frame(maxHeight: .infinity)
                 .contentShape(Rectangle())
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { v in
+                            if !dragging { Haptics.soft() }
                             dragging = true
                             dragValue = max(0, min(1, v.location.x / width)) * clock.duration
                         }
                         .onEnded { _ in
                             onSeek(dragValue)
+                            Haptics.tap()
                             dragging = false
                         }
                 )
-                .animation(.easeOut(duration: 0.15), value: dragging)
+                .animation(Motion.snappy, value: dragging)
             }
-            .frame(height: 22)
+            .frame(height: 24)
+            .accessibilityElement()
+            .accessibilityLabel("Playback position")
+            .accessibilityValue("\(shown.mmss) of \(clock.duration.mmss)")
+            .accessibilityIdentifier("scrubber")
 
             HStack {
                 Text(shown.mmss)
                 Spacer()
                 Text("-" + max(0, clock.duration - shown).mmss)
             }
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
+            .font(.caption.monospacedDigit().weight(.medium))
+            .foregroundStyle(dragging ? .primary : .secondary)
+            .offset(y: dragging ? 4 : 0)
+            .animation(Motion.snappy, value: dragging)
         }
     }
 }
@@ -246,81 +486,131 @@ struct LyricsView: View {
     let track: Track
     @ObservedObject var clock: PlaybackClock
     @EnvironmentObject private var player: PlayerController
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var lyrics: Lyrics?
     @State private var loading = true
+    private static let skeletonWidths: [CGFloat] = [260, 200, 280, 150, 240, 190]
 
     private var activeIndex: Int? {
         guard let lines = lyrics?.synced, !lines.isEmpty else { return nil }
-        let t = clock.currentTime + 0.25
+        let t = clock.currentTime + 0.3
         return lines.lastIndex { $0.time <= t }
+    }
+
+    /// True during intros and long instrumental gaps.
+    private var inGap: Bool {
+        guard let lines = lyrics?.synced, !lines.isEmpty else { return false }
+        guard let i = activeIndex else { return lines[0].time - clock.currentTime > 2.5 }
+        return lines[i].text.isEmpty && (i + 1 < lines.count ? lines[i + 1].time - clock.currentTime > 2.5 : false)
     }
 
     var body: some View {
         Group {
             if loading {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(alignment: .leading, spacing: 22) {
+                    ForEach(0..<Self.skeletonWidths.count, id: \.self) { i in
+                        Capsule().fill(Color.white.opacity(0.1)).frame(width: Self.skeletonWidths[i], height: 22)
+                    }
+                }
+                .shimmer()
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .padding(.horizontal, 28)
             } else if let lyrics, !lyrics.synced.isEmpty {
                 synced(lyrics.synced)
             } else if let plain = lyrics?.plain, !plain.isEmpty {
                 ScrollView(showsIndicators: false) {
                     Text(plain)
-                        .font(.title3.weight(.semibold))
+                        .font(.system(size: 24, weight: .bold))
+                        .lineSpacing(8)
                         .foregroundStyle(.white.opacity(0.85))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(28)
                 }
             } else {
-                VStack(spacing: 8) {
-                    Image(systemName: lyrics?.instrumental == true ? "pianokeys" : "text.quote").font(.largeTitle)
-                    Text(lyrics?.instrumental == true ? "Instrumental" : "No lyrics available")
-                }
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                EmptyStateView(symbol: lyrics?.instrumental == true ? "pianokeys" : "text.quote",
+                               title: lyrics?.instrumental == true ? "Instrumental" : "No lyrics yet",
+                               message: lyrics?.instrumental == true ? "Just vibes." : "Lyrics aren't available for this song.")
+                    .frame(maxHeight: .infinity)
             }
         }
         .task(id: track.id) {
             loading = true
             lyrics = await LyricsService.shared.lyrics(for: track)
-            loading = false
+            withAnimation(Motion.fade) { loading = false }
         }
+        .accessibilityIdentifier("lyricsView")
     }
 
     private func synced(_ lines: [LyricLine]) -> some View {
         ScrollViewReader { proxy in
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 22) {
-                    Color.clear.frame(height: 120)
+                VStack(alignment: .leading, spacing: 26) {
+                    Color.clear.frame(height: 90).id(-1)
+                    BreathingDots(active: inGap && activeIndex == nil)
                     ForEach(lines) { line in
                         let active = line.id == activeIndex
-                        let past = (activeIndex ?? -1) > line.id
-                        Text(line.text.isEmpty ? "♪" : line.text)
-                            .font(.system(size: 28, weight: .bold))
-                            .foregroundStyle(.white.opacity(active ? 1 : (past ? 0.35 : 0.45)))
-                            .scaleEffect(active ? 1 : 0.96, anchor: .leading)
-                            .blur(radius: active ? 0 : 0.6)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .id(line.id)
-                            .onTapGesture { player.seek(to: line.time) }
-                            .animation(.easeOut(duration: 0.3), value: active)
+                        let distance = abs(line.id - (activeIndex ?? 0))
+                        Group {
+                            if line.text.isEmpty {
+                                BreathingDots(active: active && inGap)
+                            } else {
+                                Text(line.text)
+                                    .font(.system(size: 30, weight: .heavy))
+                                    .foregroundStyle(.white.opacity(active ? 1 : 0.32))
+                                    .scaleEffect(active ? 1 : 0.95, anchor: .leading)
+                                    .blur(radius: active || reduceMotion ? 0 : min(2, Double(distance) * 0.5))
+                                    .shadow(color: .white.opacity(active ? 0.25 : 0), radius: 12)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                        .id(line.id)
+                        .onTapGesture {
+                            Haptics.selection()
+                            player.seek(to: line.time)
+                        }
+                        .animation(Motion.smooth, value: active)
                     }
-                    Color.clear.frame(height: 220)
+                    Color.clear.frame(height: 260)
                 }
                 .padding(.horizontal, 28)
             }
-            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.12),
-                                         .init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
+            .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.1),
+                                         .init(color: .black, location: 0.82), .init(color: .clear, location: 1)],
                                  startPoint: .top, endPoint: .bottom))
             .onChange(of: activeIndex) { idx in
-                guard let idx else { return }
-                withAnimation(.spring(response: 0.5, dampingFraction: 0.9)) {
-                    proxy.scrollTo(idx, anchor: UnitPoint(x: 0.5, y: 0.35))
+                withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.6, dampingFraction: 0.9)) {
+                    proxy.scrollTo(idx ?? -1, anchor: UnitPoint(x: 0.5, y: 0.3))
                 }
             }
             .onAppear {
-                if let idx = activeIndex { proxy.scrollTo(idx, anchor: UnitPoint(x: 0.5, y: 0.35)) }
+                proxy.scrollTo(activeIndex ?? -1, anchor: UnitPoint(x: 0.5, y: 0.3))
             }
         }
+    }
+}
+
+/// Three pulsing dots shown during instrumental gaps.
+struct BreathingDots: View {
+    var active: Bool
+    @State private var pulse = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { i in
+                Circle()
+                    .fill(.white)
+                    .frame(width: 10, height: 10)
+                    .scaleEffect(active && pulse ? 1.25 : 0.8)
+                    .opacity(active ? (pulse ? 1 : 0.5) : 0.25)
+                    .animation(active ? .easeInOut(duration: 0.7).repeatForever().delay(Double(i) * 0.2) : .default, value: pulse)
+            }
+        }
+        .frame(height: active ? 24 : 0)
+        .opacity(active ? 1 : 0)
+        .animation(Motion.smooth, value: active)
+        .onAppear { pulse = true }
     }
 }
 
@@ -334,21 +624,29 @@ struct QueueView: View {
         NavigationStack {
             List {
                 if let current = player.current {
-                    Section("Now Playing") {
+                    Section {
                         HStack(spacing: 12) {
-                            ArtworkView(track: current, cornerRadius: 6).frame(width: 44, height: 44)
-                            VStack(alignment: .leading) {
+                            ArtworkView(track: current, cornerRadius: 8).frame(width: 52, height: 52)
+                            VStack(alignment: .leading, spacing: 3) {
                                 Text(current.title).font(.body.weight(.semibold)).foregroundStyle(Theme.accent).lineLimit(1)
                                 Text(current.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }
+                            Spacer()
+                            NowPlayingBars(animating: player.isPlaying).frame(width: 16, height: 14)
                         }
-                    }
+                        .listRowBackground(Color.white.opacity(0.06))
+                    } header: { Text("Now Playing") }
                 }
-                Section(player.upNext.isEmpty ? "Up Next — empty" : "Up Next") {
+                Section {
+                    if player.upNext.isEmpty {
+                        Text("Nothing queued. Use “Play Next” on any song.")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                            .listRowBackground(Color.clear)
+                    }
                     ForEach(Array(player.upNext.enumerated()), id: \.offset) { offset, track in
                         HStack(spacing: 12) {
                             ArtworkView(track: track, cornerRadius: 6).frame(width: 44, height: 44)
-                            VStack(alignment: .leading) {
+                            VStack(alignment: .leading, spacing: 2) {
                                 Text(track.title).lineLimit(1)
                                 Text(track.artist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }
@@ -358,30 +656,39 @@ struct QueueView: View {
                             }
                         }
                         .contentShape(Rectangle())
-                        .onTapGesture { player.jump(toUpNext: offset) }
+                        .onTapGesture {
+                            Haptics.selection()
+                            player.jump(toUpNext: offset)
+                        }
+                        .listRowBackground(Color.clear)
                     }
                     .onDelete { player.removeUpNext(at: $0) }
                     .onMove { player.moveUpNext(from: $0, to: $1) }
+                } header: {
+                    HStack {
+                        Text("Up Next")
+                        Spacer()
+                        Button { withAnimation(Motion.snappy) { player.toggleShuffle() } } label: {
+                            Image(systemName: "shuffle").foregroundStyle(player.shuffle ? Theme.accent : .secondary)
+                        }
+                        Button { withAnimation(Motion.snappy) { player.cycleRepeat() } } label: {
+                            Image(systemName: player.repeatMode.symbol)
+                                .foregroundStyle(player.repeatMode == .off ? .secondary : Theme.accent)
+                        }
+                        .padding(.leading, 12)
+                    }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Theme.surface)
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Queue")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-                ToolbarItem(placement: .navigationBarLeading) {
-                    HStack {
-                        Button { player.toggleShuffle() } label: {
-                            Image(systemName: "shuffle").foregroundStyle(player.shuffle ? Theme.accent : .secondary)
-                        }
-                        Button { player.cycleRepeat() } label: {
-                            Image(systemName: player.repeatMode.symbol)
-                                .foregroundStyle(player.repeatMode == .off ? .secondary : Theme.accent)
-                        }
-                    }
-                }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
             }
         }
+        .accessibilityIdentifier("queueSheet")
     }
 }
 
@@ -393,69 +700,146 @@ struct EqualizerView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 22) {
-                Toggle("Equalizer", isOn: $eq.enabled)
-                    .font(.headline)
+            ScrollView {
+                VStack(spacing: 24) {
+                    Toggle(isOn: $eq.enabled.animation(Motion.snappy)) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Equalizer").font(.headline)
+                            Text(eq.preset?.name ?? "Custom").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
                     .tint(Theme.accent)
+                    .padding(16)
+                    .glassCard()
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(EQPreset.allCases) { preset in
-                            Button { eq.select(preset) } label: {
-                                Text(preset.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(eq.preset == preset ? Theme.accent : Theme.card, in: Capsule())
-                                    .foregroundStyle(eq.preset == preset ? Color.white : Color.primary)
+                    EQCurve(gains: eq.gains.map(Double.init), range: Double(Equalizer.range.upperBound))
+                        .frame(height: 90)
+                        .opacity(eq.enabled ? 1 : 0.3)
+                        .animation(Motion.smooth, value: eq.gains)
+
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            ForEach(EQPreset.allCases) { preset in
+                                let selected = eq.preset == preset
+                                Button {
+                                    Haptics.selection()
+                                    withAnimation(Motion.smooth) { eq.select(preset) }
+                                } label: {
+                                    Text(preset.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .padding(.horizontal, 16)
+                                        .padding(.vertical, 9)
+                                        .background {
+                                            Capsule().fill(selected ? AnyShapeStyle(Theme.accentGradient) : AnyShapeStyle(Color.white.opacity(0.08)))
+                                        }
+                                        .foregroundStyle(selected ? Color.white : Color.primary)
+                                }
+                                .buttonStyle(PressableStyle())
+                                .accessibilityIdentifier("preset-\(preset.rawValue)")
                             }
-                            .buttonStyle(.plain)
                         }
-                        Text("Custom")
-                            .font(.subheadline.weight(.semibold))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(eq.preset == nil ? Theme.accent.opacity(0.35) : Theme.card.opacity(0.5), in: Capsule())
-                            .foregroundStyle(.secondary)
+                        .padding(.horizontal, 2)
                     }
-                }
 
-                HStack(alignment: .bottom, spacing: 0) {
-                    VStack {
-                        Text("+12").font(.caption2)
-                        Spacer()
-                        Text("0").font(.caption2)
-                        Spacer()
-                        Text("-12").font(.caption2)
-                    }
-                    .foregroundStyle(.secondary)
-                    .frame(height: 220)
-                    .padding(.bottom, 26)
-
-                    ForEach(0..<Equalizer.frequencies.count, id: \.self) { band in
-                        VStack(spacing: 8) {
-                            VerticalSlider(value: Binding(
-                                get: { eq.gains[band] },
-                                set: { eq.setGain($0, band: band) }
-                            ), range: Equalizer.range)
-                            .frame(height: 220)
-                            Text(eq.label(for: band)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                    HStack(alignment: .bottom, spacing: 0) {
+                        VStack {
+                            Text("+12")
+                            Spacer()
+                            Text("0")
+                            Spacer()
+                            Text("-12")
                         }
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-                .opacity(eq.enabled ? 1 : 0.4)
-                .disabled(!eq.enabled)
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .frame(height: 230)
+                        .padding(.bottom, 44)
 
-                Button("Reset to Flat") { eq.select(.flat) }
-                    .font(.subheadline)
-                Spacer(minLength: 0)
+                        ForEach(0..<Equalizer.frequencies.count, id: \.self) { band in
+                            VStack(spacing: 8) {
+                                VerticalSlider(value: Binding(
+                                    get: { eq.gains[band] },
+                                    set: { eq.setGain($0, band: band) }
+                                ), range: Equalizer.range)
+                                .frame(height: 230)
+                                Text(String(format: "%+.0f", eq.gains[band]))
+                                    .font(.caption2.monospacedDigit().weight(.semibold))
+                                    .foregroundStyle(eq.gains[band] == 0 ? Color.secondary : Theme.accent)
+                                Text(eq.label(for: band))
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.vertical, 16)
+                    .padding(.horizontal, 8)
+                    .glassCard()
+                    .opacity(eq.enabled ? 1 : 0.4)
+                    .disabled(!eq.enabled)
+
+                    Button {
+                        Haptics.tap()
+                        withAnimation(Motion.smooth) { eq.select(.flat) }
+                    } label: {
+                        Label("Reset to Flat", systemImage: "arrow.counterclockwise")
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .buttonStyle(PressableStyle())
+                }
+                .padding(20)
             }
-            .padding(20)
+            .background(Theme.surface.ignoresSafeArea())
             .navigationTitle("Equalizer")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() }.fontWeight(.semibold) }
+            }
+        }
+        .accessibilityIdentifier("eqSheet")
+    }
+}
+
+/// Smooth response curve through the band gains.
+struct EQCurve: View {
+    let gains: [Double]
+    let range: Double
+
+    var body: some View {
+        GeometryReader { geo in
+            let points = gains.enumerated().map { i, g -> CGPoint in
+                let x = geo.size.width * CGFloat(i) / CGFloat(max(1, gains.count - 1))
+                let y = geo.size.height * CGFloat(0.5 - g / (range * 2))
+                return CGPoint(x: x, y: y)
+            }
+            ZStack {
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: geo.size.height / 2))
+                    p.addLine(to: CGPoint(x: geo.size.width, y: geo.size.height / 2))
+                }
+                .stroke(Color.white.opacity(0.12), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+
+                smoothPath(points, closeTo: geo.size.height)
+                    .fill(LinearGradient(colors: [Theme.accent.opacity(0.35), .clear], startPoint: .top, endPoint: .bottom))
+                smoothPath(points, closeTo: nil)
+                    .stroke(Theme.accentGradient, style: StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round))
+                    .shadow(color: Theme.accent.opacity(0.6), radius: 8)
+            }
+        }
+    }
+
+    private func smoothPath(_ pts: [CGPoint], closeTo bottom: CGFloat?) -> Path {
+        Path { p in
+            guard let first = pts.first else { return }
+            p.move(to: first)
+            for i in 1..<pts.count {
+                let prev = pts[i - 1], cur = pts[i]
+                let mid = (cur.x - prev.x) / 2
+                p.addCurve(to: cur, control1: CGPoint(x: prev.x + mid, y: prev.y), control2: CGPoint(x: cur.x - mid, y: cur.y))
+            }
+            if let bottom, let last = pts.last {
+                p.addLine(to: CGPoint(x: last.x, y: bottom))
+                p.addLine(to: CGPoint(x: first.x, y: bottom))
+                p.closeSubpath()
             }
         }
     }
@@ -464,6 +848,7 @@ struct EqualizerView: View {
 struct VerticalSlider: View {
     @Binding var value: Float
     let range: ClosedRange<Float>
+    @State private var dragging = false
 
     var body: some View {
         GeometryReader { geo in
@@ -473,24 +858,32 @@ struct VerticalSlider: View {
             let zeroY = h * (1 - CGFloat((0 - range.lowerBound) / span))
             let knobY = h * (1 - fraction)
             ZStack(alignment: .top) {
-                Capsule().fill(Color.white.opacity(0.15)).frame(width: 4)
+                Capsule().fill(Color.white.opacity(0.12)).frame(width: 5)
                 Capsule()
-                    .fill(Theme.accent)
-                    .frame(width: 4, height: abs(knobY - zeroY))
+                    .fill(Theme.accentGradient)
+                    .frame(width: 5, height: abs(knobY - zeroY))
                     .offset(y: min(knobY, zeroY))
                 Circle()
                     .fill(.white)
-                    .frame(width: 22, height: 22)
-                    .shadow(radius: 3)
-                    .offset(y: knobY - 11)
+                    .frame(width: 24, height: 24)
+                    .shadow(color: Theme.accent.opacity(dragging ? 0.8 : 0.3), radius: dragging ? 10 : 4)
+                    .scaleEffect(dragging ? 1.2 : 1)
+                    .offset(y: knobY - 12)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                let f = 1 - max(0, min(1, g.location.y / h))
-                let raw = range.lowerBound + Float(f) * span
-                value = (raw * 2).rounded() / 2 // 0.5 dB steps
-            })
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { g in
+                    if !dragging { Haptics.soft() }
+                    dragging = true
+                    let f = 1 - max(0, min(1, g.location.y / h))
+                    let raw = range.lowerBound + Float(f) * span
+                    let stepped = (raw * 2).rounded() / 2 // 0.5 dB steps
+                    if stepped == 0 && value != 0 { Haptics.selection() }
+                    value = stepped
+                }
+                .onEnded { _ in dragging = false })
+            .animation(Motion.snappy, value: dragging)
         }
     }
 }

@@ -23,13 +23,26 @@
 		87C5E74A23F559F209496B2A /* DetailViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F5DA1B76BBC7DC756E1179 /* DetailViews.swift */; };
 		886C434C338D54E03C0A63A6 /* SpotifyImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B03EDA49FB0FAB74D013B8 /* SpotifyImportView.swift */; };
 		92F2C9F3CC2CDA4C4D1EB8AA /* DownloadManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081AEE3651B548B3CDF1D649 /* DownloadManager.swift */; };
+		9D0D08B8DA1A2AFD02BC837B /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB3E2B2633981E9CB2F2DD40 /* Theme.swift */; };
 		A2351EE042ADDD8FFDEC3102 /* ImageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C864107B16DF30D4DC2CB89 /* ImageLoader.swift */; };
+		A57D4BCD2C57F7EFD4FA8EAD /* MusicAppUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D0A71075EBF8164ED75EA85 /* MusicAppUITests.swift */; };
 		B485DCCB3699CE6EC4E7693A /* SearchView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0016CD086A0FEBF256D45178 /* SearchView.swift */; };
 		B74551A14372F2323994B102 /* Equalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C5A77EEB13AD2BE146E0DC3 /* Equalizer.swift */; };
+		C1D42ED562E03F35FB7D9E97 /* SystemControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D6F5ECD0694F94C1ABB55EB /* SystemControls.swift */; };
 		D1427C2DFA59A5276284E8B6 /* MetadataServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A018F69B5981EFCAA61383F /* MetadataServices.swift */; };
 		DC95FF54E8C5A0E583B1C5CD /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1F32C3B002F7A001D4F5C3 /* Components.swift */; };
 		E7437CAB33656BA56D2DB9CA /* StreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E15C98AC1271086B2C4FC5 /* StreamResolver.swift */; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		450E366C7ABA9FD6BE4D5C6A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 92B8C6BA1FD0BD1DB3978D97 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 53D297D21FDB5FDF28B3B8C3;
+			remoteInfo = MusicApp;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		0016CD086A0FEBF256D45178 /* SearchView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchView.swift; sourceTree = "<group>"; };
@@ -42,15 +55,19 @@
 		48B03EDA49FB0FAB74D013B8 /* SpotifyImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImportView.swift; sourceTree = "<group>"; };
 		4A018F69B5981EFCAA61383F /* MetadataServices.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MetadataServices.swift; sourceTree = "<group>"; };
 		4E0AC74F0D96A8B2895292D4 /* DeezerAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeezerAPI.swift; sourceTree = "<group>"; };
+		5D6F5ECD0694F94C1ABB55EB /* SystemControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemControls.swift; sourceTree = "<group>"; };
 		62DF1A5AB01774D7B8047C02 /* LocalStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalStore.swift; sourceTree = "<group>"; };
 		6CA25E5DE201F675AB74E27A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		80E15C98AC1271086B2C4FC5 /* StreamResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamResolver.swift; sourceTree = "<group>"; };
+		84FF3FBC2BD96700FBB3DA85 /* MusicAppUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = MusicAppUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8D0A71075EBF8164ED75EA85 /* MusicAppUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicAppUITests.swift; sourceTree = "<group>"; };
 		92F5974DE97279C11C8453BB /* MusicApp.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = MusicApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		999E0D0901B1B06329AE2633 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		9C864107B16DF30D4DC2CB89 /* ImageLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageLoader.swift; sourceTree = "<group>"; };
 		A1D7C135BFBD87B79BD367C0 /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		A31CED79010D96C40ECC49EB /* LibraryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryStore.swift; sourceTree = "<group>"; };
 		B9F5DA1B76BBC7DC756E1179 /* DetailViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DetailViews.swift; sourceTree = "<group>"; };
+		BB3E2B2633981E9CB2F2DD40 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
 		BF1F32C3B002F7A001D4F5C3 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		C71BDDB32234DEA717BFF9EB /* MusicApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MusicApp.swift; sourceTree = "<group>"; };
 		CD3956E91FEBBCFB3E2E098D /* PlayerController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlayerController.swift; sourceTree = "<group>"; };
@@ -100,6 +117,7 @@
 			isa = PBXGroup;
 			children = (
 				C71BDDB32234DEA717BFF9EB /* MusicApp.swift */,
+				BB3E2B2633981E9CB2F2DD40 /* Theme.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -144,10 +162,19 @@
 			path = Library;
 			sourceTree = "<group>";
 		};
+		B8E3522928A996CCA32A31B3 /* MusicAppUITests */ = {
+			isa = PBXGroup;
+			children = (
+				8D0A71075EBF8164ED75EA85 /* MusicAppUITests.swift */,
+			);
+			path = MusicAppUITests;
+			sourceTree = "<group>";
+		};
 		C721D2B7EC5E3269418CFA74 = {
 			isa = PBXGroup;
 			children = (
 				2C08C297BD1AB44D4C4E7BAE /* MusicApp */,
+				B8E3522928A996CCA32A31B3 /* MusicAppUITests */,
 				FC05C8CB4DDA22CA82E2B182 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -164,6 +191,7 @@
 			isa = PBXGroup;
 			children = (
 				BF1F32C3B002F7A001D4F5C3 /* Components.swift */,
+				5D6F5ECD0694F94C1ABB55EB /* SystemControls.swift */,
 			);
 			path = Components;
 			sourceTree = "<group>";
@@ -172,6 +200,7 @@
 			isa = PBXGroup;
 			children = (
 				92F5974DE97279C11C8453BB /* MusicApp.app */,
+				84FF3FBC2BD96700FBB3DA85 /* MusicAppUITests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -199,6 +228,24 @@
 			productReference = 92F5974DE97279C11C8453BB /* MusicApp.app */;
 			productType = "com.apple.product-type.application";
 		};
+		77C322DEFFD9D11FFBD82838 /* MusicAppUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 1450D61E59825BB57FD3B008 /* Build configuration list for PBXNativeTarget "MusicAppUITests" */;
+			buildPhases = (
+				06F0496EC1A716267C21B095 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				71821EDEDDA30174922C2DFD /* PBXTargetDependency */,
+			);
+			name = MusicAppUITests;
+			packageProductDependencies = (
+			);
+			productName = MusicAppUITests;
+			productReference = 84FF3FBC2BD96700FBB3DA85 /* MusicAppUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -211,6 +258,11 @@
 					53D297D21FDB5FDF28B3B8C3 = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Manual;
+					};
+					77C322DEFFD9D11FFBD82838 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Manual;
+						TestTargetID = 53D297D21FDB5FDF28B3B8C3;
 					};
 				};
 			};
@@ -232,6 +284,7 @@
 			projectRoot = "";
 			targets = (
 				53D297D21FDB5FDF28B3B8C3 /* MusicApp */,
+				77C322DEFFD9D11FFBD82838 /* MusicAppUITests */,
 			);
 		};
 /* End PBXProject section */
@@ -272,12 +325,53 @@
 				61211E0ADE4EDC358E47CC46 /* SpotifyImport.swift in Sources */,
 				886C434C338D54E03C0A63A6 /* SpotifyImportView.swift in Sources */,
 				E7437CAB33656BA56D2DB9CA /* StreamResolver.swift in Sources */,
+				C1D42ED562E03F35FB7D9E97 /* SystemControls.swift in Sources */,
+				9D0D08B8DA1A2AFD02BC837B /* Theme.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		06F0496EC1A716267C21B095 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A57D4BCD2C57F7EFD4FA8EAD /* MusicAppUITests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		71821EDEDDA30174922C2DFD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 53D297D21FDB5FDF28B3B8C3 /* MusicApp */;
+			targetProxy = 450E366C7ABA9FD6BE4D5C6A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
+		293ED0DB609FCAFB7ED1944D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.musicapp.player.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = MusicApp;
+			};
+			name = Debug;
+		};
 		490BECE6830A815C7EB3394C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -304,6 +398,29 @@
 				TARGETED_DEVICE_FAMILY = 1;
 			};
 			name = Debug;
+		};
+		67AFEC7EF5D828BB33D873CA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGNING_ALLOWED = NO;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.musicapp.player.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = 1;
+				TEST_TARGET_NAME = MusicApp;
+			};
+			name = Release;
 		};
 		B884C096D1952369D275ADE9 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -456,6 +573,15 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		1450D61E59825BB57FD3B008 /* Build configuration list for PBXNativeTarget "MusicAppUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				293ED0DB609FCAFB7ED1944D /* Debug */,
+				67AFEC7EF5D828BB33D873CA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		2C78DB01550912BAAEBB999C /* Build configuration list for PBXNativeTarget "MusicApp" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (

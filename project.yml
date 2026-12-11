@@ -60,4 +60,27 @@ targets:
         SWIFT_STRICT_CONCURRENCY: minimal
     dependencies:
       - package: YouTubeKit
-    scheme: {}
+    scheme:
+      testTargets:
+        - MusicAppUITests
+      gatherCoverageData: false
+
+  MusicAppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources:
+      - path: MusicAppUITests
+    dependencies:
+      - target: MusicApp
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.musicapp.player.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: MusicApp
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_STYLE: Manual
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGNING_ALLOWED: NO
+        DEVELOPMENT_TEAM: ""

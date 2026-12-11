@@ -39,6 +39,23 @@ struct DeezerAPI: Sendable {
         return page.data.map { $0.album() }
     }
 
+    func genres() async throws -> [Genre] {
+        let page: Page<DZGenre> = try await get("genre", [:])
+        return page.data.filter { $0.id != 0 }.map {
+            Genre(id: $0.id, name: $0.name, pictureURL: ($0.picture_big ?? $0.picture_medium).flatMap(URL.init(string:)))
+        }
+    }
+
+    func genreChartTracks(_ genreID: Int, limit: Int = 50) async throws -> [Track] {
+        let page: Page<DZTrack> = try await get("chart/\(genreID)/tracks", ["limit": "\(limit)"])
+        return page.data.map { $0.track() }
+    }
+
+    func genreChartAlbums(_ genreID: Int, limit: Int = 20) async throws -> [Album] {
+        let page: Page<DZAlbum> = try await get("chart/\(genreID)/albums", ["limit": "\(limit)"])
+        return page.data.map { $0.album() }
+    }
+
     /// Album with its full track list.
     func album(_ id: Int) async throws -> (Album, [Track]) {
         let dz: DZAlbum = try await get("album/\(id)", [:])
@@ -116,6 +133,13 @@ private struct Page<T: Decodable>: Decodable {
 private struct DZErrorEnvelope: Decodable {
     struct E: Decodable { let type: String?; let message: String?; let code: Int? }
     let error: E?
+}
+
+private struct DZGenre: Decodable {
+    let id: Int
+    let name: String
+    let picture_medium: String?
+    let picture_big: String?
 }
 
 private struct DZArtistRef: Decodable {

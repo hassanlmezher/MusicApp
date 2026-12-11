@@ -1,0 +1,197 @@
+import XCTest
+
+/// End-to-end walkthrough of every screen on an iPhone simulator.
+/// Steps that depend on the network are "soft": they record a screenshot of whatever
+/// state the app is in instead of failing the whole run.
+@MainActor
+final class MusicAppUITests: XCTestCase {
+    private lazy var app = XCUIApplication()
+    private var step = 0
+
+    func testFullWalkthrough() {
+        continueAfterFailure = true
+        app.launchArguments += ["-uiTesting"]
+        app.launch()
+
+        // 1. Browse home
+        _ = element("heroCard").waitForExistence(timeout: 30)
+        pause(1.5)
+        snap("browse-home")
+
+        app.swipeUp()
+        pause(1)
+        snap("browse-genres")
+        app.swipeUp()
+        pause(1)
+        snap("browse-albums")
+
+        // Genre detail
+        if let genre = firstHittable(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Pop'"))) {
+            genre.tap()
+            pause(4)
+            snap("genre-detail")
+            goBack()
+        }
+        app.swipeDown(); app.swipeDown()
+
+        // 2. Search songs
+        let search = app.searchFields.firstMatch
+        if search.waitForExistence(timeout: 10) {
+            search.tap()
+            search.typeText("Daft Punk")
+            _ = element("trackRow").waitForExistence(timeout: 20)
+            pause(1.5)
+            snap("search-songs")
+        }
+
+        // 3. Albums scope → album detail
+        if tapIfExists(element("scope-Albums")) {
+            pause(4)
+            snap("search-albums")
+            if let album = firstHittable(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Discovery'")))
+                ?? firstHittable(app.scrollViews.buttons) {
+                album.tap()
+                pause(5)
+                snap("album-detail")
+                app.swipeUp()
+                pause(1)
+                snap("album-tracks")
+                goBack()
+            }
+        }
+
+        // 4. Artists scope → artist detail
+        if tapIfExists(element("scope-Artists")) {
+            pause(4)
+            snap("search-artists")
+            if let artist = firstHittable(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Daft Punk'"))) {
+                artist.tap()
+                pause(5)
+                snap("artist-detail")
+                goBack()
+            }
+        }
+
+        // 5. Play a song
+        _ = tapIfExists(element("scope-Songs"))
+        pause(3)
+        let row = element("trackRow")
+        if row.waitForExistence(timeout: 15) {
+            row.tap()
+            pause(2)
+            snap("playback-starting")
+            // Give on-device stream extraction time to finish.
+            _ = element("miniPlayPause").waitForExistence(timeout: 90)
+            pause(3)
+            snap("mini-player")
+        }
+
+        // 6. Now Playing
+        let mini = element("miniPlayer")
+        if mini.waitForExistence(timeout: 5) {
+            mini.tap()
+            pause(2.5)
+            snap("now-playing")
+
+            if tapIfExists(element("lyricsButton")) {
+                pause(4)
+                snap("now-playing-lyrics")
+                _ = tapIfExists(element("lyricsButton"))
+                pause(1.5)
+            }
+            if tapIfExists(element("eqButton")) {
+                pause(1.5)
+                snap("equalizer")
+                if tapIfExists(element("preset-bassBoost")) {
+                    pause(1)
+                    snap("equalizer-bass-boost")
+                }
+                _ = tapIfExists(app.buttons["Done"])
+                pause(1.5)
+            }
+            if tapIfExists(element("queueButton")) {
+                pause(1.5)
+                snap("queue")
+                _ = tapIfExists(app.buttons["Done"])
+                pause(1.5)
+            }
+            _ = tapIfExists(element("playPause"))
+            pause(1.5)
+            snap("now-playing-paused")
+            _ = tapIfExists(element("closePlayer"))
+            pause(1.5)
+        }
+
+        // 7. Library
+        _ = tapIfExists(app.tabBars.buttons["Library"])
+        pause(2)
+        snap("library")
+
+        if tapIfExists(element("newPlaylist")) {
+            let field = app.alerts.textFields.firstMatch
+            if field.waitForExistence(timeout: 5) {
+                field.typeText("Road Trip")
+                _ = tapIfExists(app.alerts.buttons["Create"])
+                pause(2)
+                snap("library-playlist-created")
+            }
+        }
+
+        if tapIfExists(element("likedTile")) {
+            pause(2)
+            snap("liked-songs")
+            goBack()
+        }
+        if tapIfExists(element("downloadsTile")) {
+            pause(2)
+            snap("downloads")
+            goBack()
+        }
+    }
+
+    // MARK: Helpers
+
+    private func element(_ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
+    }
+
+    private func firstHittable(_ query: XCUIElementQuery) -> XCUIElement? {
+        let count = min(query.count, 12)
+        for i in 0..<count {
+            let e = query.element(boundBy: i)
+            if e.exists && e.isHittable { return e }
+        }
+        return nil
+    }
+
+    @discardableResult
+    private func tapIfExists(_ e: XCUIElement, timeout: TimeInterval = 6) -> Bool {
+        guard e.waitForExistence(timeout: timeout), e.isHittable else { return false }
+        e.tap()
+        return true
+    }
+
+    private func goBack() {
+        let back = app.navigationBars.buttons.element(boundBy: 0)
+        if back.exists && back.isHittable { back.tap() } else { app.swipeRight() }
+        pause(1.2)
+    }
+
+    private func pause(_ seconds: TimeInterval) {
+        RunLoop.current.run(until: Date().addingTimeInterval(seconds))
+    }
+
+    private func snap(_ name: String) {
+        step += 1
+        let label = String(format: "%02d-%@", step, name)
+        let shot = XCUIScreen.main.screenshot()
+        let attachment = XCTAttachment(screenshot: shot)
+        attachment.name = label
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["SCREENSHOT_DIR"], !dir.isEmpty {
+            let url = URL(fileURLWithPath: dir).appendingPathComponent("\(label).png")
+            try? shot.pngRepresentation.write(to: url)
+        }
+    }
+}

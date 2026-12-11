@@ -7,3 +7,5 @@ Payload/
 *.xcuserstate
 xcuserdata/
 graphify-out/
+
+MusicApp [0-9].xcodeproj/
