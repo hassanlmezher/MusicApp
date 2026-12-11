@@ -1,0 +1,88 @@
+name: Build unsigned IPA
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build MusicApp.ipa
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec project.yml
+
+      - name: Cache Swift packages
+        uses: actions/cache@v4
+        with:
+          path: SourcePackages
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Resolve Swift packages
+        run: |
+          xcodebuild -resolvePackageDependencies \
+            -project MusicApp.xcodeproj \
+            -scheme MusicApp \
+            -clonedSourcePackagesDirPath SourcePackages
+
+      - name: Build (Release, iphoneos, unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project MusicApp.xcodeproj \
+            -scheme MusicApp \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            -clonedSourcePackagesDirPath SourcePackages \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            | tee build.log | grep -E "error:|warning: unable|BUILD (SUCCEEDED|FAILED)|\*\* " || true
+          test -d build/Build/Products/Release-iphoneos/MusicApp.app
+
+      - name: Show compiler errors
+        if: failure()
+        run: grep -n -B2 -A6 "error:" build.log | head -200 || true
+
+      - name: Package MusicApp.ipa
+        run: |
+          rm -rf Payload MusicApp.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/MusicApp.app Payload/
+          # Strip any leftover signature so AltStore / SideStore can re-sign cleanly.
+          rm -rf Payload/MusicApp.app/_CodeSignature
+          zip -qry MusicApp.ipa Payload
+          ls -lh MusicApp.ipa
+
+      - name: Upload MusicApp.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicApp
+          path: MusicApp.ipa
+          if-no-files-found: error
+          retention-days: 30

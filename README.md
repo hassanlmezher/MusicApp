@@ -1,0 +1,35 @@
+# MusicApp
+
+Native SwiftUI music player for iOS 16+.
+
+- **Search** songs, albums and artists (Deezer public catalog, iTunes high-res artwork).
+- **Full-length playback**: each song is matched to a YouTube upload (title + artist + duration) and its best M4A audio stream is extracted on-device with [YouTubeKit](https://github.com/alexeichhorn/YouTubeKit).
+- **Unlimited offline downloads**: background `URLSession`; audio `.m4a`, `cover.jpg` and `lyrics.lrc` are saved in `Documents/Offline/<track>/`, excluded from iCloud backup. Downloaded songs always play from disk, including in Airplane Mode.
+- **Synced lyrics** from lrclib.net, Apple-Music-style auto-scroll, tap a line to seek.
+- **7-band EQ** (`AVAudioEngine` + `AVAudioUnitEQ`) with Flat, Bass Boost, Pop, Rock and Vocal presets plus custom sliders.
+- **Background audio**, lock screen and Control Center controls, AirPods controls.
+- **Library**: liked songs, playlists, downloads, "Downloaded only" filter, queue editing.
+
+## Build
+
+The Xcode project is generated from `project.yml`:
+
+```bash
+brew install xcodegen
+xcodegen generate
+```
+
+GitHub Actions (`.github/workflows/build-ipa.yml`) builds an unsigned `MusicApp.ipa` on every push to `main`.
+Download it from the run's **Artifacts** section and sideload it with AltStore or SideStore.
+
+## Layout
+
+| Folder | Contents |
+| --- | --- |
+| `MusicApp/App` | App entry point, app delegate, theme |
+| `MusicApp/Audio` | Player engine, EQ, stream cache and remuxing |
+| `MusicApp/Services` | Deezer, lrclib, iTunes artwork, stream resolver, image cache |
+| `MusicApp/Library` | Offline download manager, local files, likes and playlists |
+| `MusicApp/Views` | SwiftUI screens |
+
+YouTube changes its player often. If playback stops working, bump the YouTubeKit version in `project.yml`.
