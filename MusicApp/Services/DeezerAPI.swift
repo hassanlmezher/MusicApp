@@ -66,6 +66,19 @@ struct DeezerAPI: Sendable {
         }
     }
 
+    /// Exact catalog lookup by ISRC (International Standard Recording Code).
+    func track(isrc: String) async throws -> Track {
+        let dz: DZTrack = try await get("track/isrc:\(isrc)", [:])
+        return dz.track()
+    }
+
+    /// Advanced search ("track:"…" artist:"…""), used to match songs that come from other services.
+    func searchTracks(title: String, artist: String, limit: Int = 10) async throws -> [Track] {
+        func clean(_ s: String) -> String { s.replacingOccurrences(of: "\"", with: " ") }
+        let q = "track:\"\(clean(title))\" artist:\"\(clean(artist))\""
+        return try await searchTracks(q, limit: limit)
+    }
+
     // MARK: Plumbing
 
     private func get<T: Decodable>(_ path: String, _ query: [String: String]) async throws -> T {
@@ -73,15 +86,24 @@ struct DeezerAPI: Sendable {
         if !query.isEmpty {
             comps.queryItems = query.map { URLQueryItem(name: $0.key, value: $0.value) }
         }
-        let (data, response) = try await session.data(from: comps.url!)
-        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
-            throw URLError(.badServerResponse)
+        var attempt = 0
+        while true {
+            let (data, response) = try await session.data(from: comps.url!)
+            if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+                throw URLError(.badServerResponse)
+            }
+            if let err = try? JSONDecoder().decode(DZErrorEnvelope.self, from: data), let e = err.error {
+                // Code 4 = "Quota limit exceeded" (50 requests / 5 s). Back off and retry.
+                if e.code == 4, attempt < 4 {
+                    attempt += 1
+                    try await Task.sleep(nanoseconds: UInt64(attempt) * 1_200_000_000)
+                    continue
+                }
+                throw NSError(domain: "Deezer", code: e.code ?? -1,
+                              userInfo: [NSLocalizedDescriptionKey: e.message ?? "Deezer error"])
+            }
+            return try JSONDecoder().decode(T.self, from: data)
         }
-        if let err = try? JSONDecoder().decode(DZErrorEnvelope.self, from: data), let e = err.error {
-            throw NSError(domain: "Deezer", code: e.code ?? -1,
-                          userInfo: [NSLocalizedDescriptionKey: e.message ?? "Deezer error"])
-        }
-        return try JSONDecoder().decode(T.self, from: data)
     }
 }
 

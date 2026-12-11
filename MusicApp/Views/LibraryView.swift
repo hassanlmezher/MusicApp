@@ -7,6 +7,7 @@ struct LibraryView: View {
 
     @State private var showNewPlaylist = false
     @State private var newPlaylistName = ""
+    @State private var showSpotifyImport = false
 
     var body: some View {
         List {
@@ -46,6 +47,21 @@ struct LibraryView: View {
                 .buttonStyle(.plain)
                 .listRowBackground(Color.clear)
 
+                Button {
+                    showSpotifyImport = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "square.and.arrow.down")
+                            .font(.title3.bold())
+                            .foregroundStyle(.green)
+                            .frame(width: 56, height: 56)
+                            .background(Theme.card, in: RoundedRectangle(cornerRadius: 8))
+                        Text("Import from Spotify").foregroundStyle(.green)
+                    }
+                }
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+
                 ForEach(library.playlists) { playlist in
                     NavigationLink {
                         PlaylistDetailView(playlistID: playlist.id)
@@ -68,6 +84,7 @@ struct LibraryView: View {
             Button("Cancel", role: .cancel) {}
             Button("Create") { library.createPlaylist(named: newPlaylistName) }
         }
+        .sheet(isPresented: $showSpotifyImport) { SpotifyImportView() }
     }
 }
 

@@ -11,6 +11,7 @@ Native SwiftUI music player for iOS 16+.
 - **7-band EQ** (`AVAudioEngine` + `AVAudioUnitEQ`) with Flat, Bass Boost, Pop, Rock and Vocal presets plus custom sliders.
 - **Background audio**, lock screen and Control Center controls, AirPods controls.
 - **Library**: liked songs, playlists, downloads, "Downloaded only" filter, queue editing.
+- **Import from Spotify**: paste a public playlist link (Library → Import from Spotify). Every song is matched to the Deezer catalog (ISRC, then title + artist + duration), so imported songs play, download and show lyrics like any other song. Songs not in the catalog are kept with Spotify's title and artist. Without keys the public embed page is read (first 100 songs); add your own Spotify developer Client ID / Secret in the import sheet to read whole playlists through the official Web API.
 
 ## Build
 
