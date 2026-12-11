@@ -611,7 +611,13 @@ struct GradientArt: View {
     var body: some View {
         ZStack {
             LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-            Image(systemName: symbol).font(.system(size: 70, weight: .semibold)).foregroundStyle(.white)
+            GeometryReader { geo in
+                // Symbol scales with the tile so it fits a 54pt speed-dial tile and a full header alike.
+                Image(systemName: symbol)
+                    .font(.system(size: min(geo.size.width, geo.size.height) * 0.36, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 }

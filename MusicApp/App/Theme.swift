@@ -226,12 +226,14 @@ struct AmbientBackground: View {
             }
             .blur(radius: 90)
             .opacity(0.75)
-            // Opaque base outside the faded layer so nothing behind the player shows through.
-            .background(Theme.background)
+            .frame(width: w, height: h)
+            .clipped()
             .overlay(LinearGradient(colors: [.black.opacity(0.1), .black.opacity(0.35), .black.opacity(0.7)],
                                     startPoint: .top, endPoint: .bottom))
             .animation(.easeInOut(duration: 0.9), value: colors)
         }
+        // Full-size opaque base so nothing behind the player shows through.
+        .background(Theme.background)
         .ignoresSafeArea()
         .onAppear { if !reduceMotion { drift = true } }
     }

@@ -77,6 +77,7 @@ struct NowPlayingView: View {
                     .padding(.top, geo.safeAreaInsets.top)
                 }
             }
+            .background(Theme.background)
             .clipShape(RoundedRectangle(cornerRadius: dragOffset > 0 ? min(48, 14 + dragOffset / 6) : 0, style: .continuous))
             .scaleEffect(1 - dragProgress * 0.07, anchor: .top)
             .offset(y: dragOffset)
