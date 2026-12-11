@@ -8,7 +8,10 @@ on:
 
 concurrency:
   group: build-ipa-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -177,6 +180,27 @@ jobs:
           xcrun simctl spawn "${{ steps.sim.outputs.udid }}" log show --last 15m --style compact \
             --predicate 'process == "MusicApp"' > app.log 2>/dev/null || true
           tail -n 60 app.log || true
+
+      - name: Publish screenshots to ci-screenshots branch
+        if: always() && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          rm -rf shots && mkdir -p shots
+          for f in screenshots/*.png; do
+            [ -e "$f" ] || continue
+            sips -Z 1000 -s format jpeg -s formatOptions 72 "$f" --out "shots/$(basename "${f%.png}").jpg" >/dev/null
+          done
+          grep -E "Test Case|error:|\*\* TEST|XCTAssert|failed" test.log | tail -60 > shots/test-summary.txt 2>/dev/null || true
+          grep -iE "error|fail|resolve|stream|youtube" app.log | tail -80 > shots/app-log.txt 2>/dev/null || true
+          ls -1 shots > shots/index.txt
+          echo "${GITHUB_SHA}" > shots/commit.txt
+          cd shots
+          git init -q
+          git checkout -q -b ci-screenshots
+          git add .
+          git -c user.name="github-actions" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Simulator screenshots for ${GITHUB_SHA::7}"
+          git push -f -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screenshots
 
       - name: Upload walkthrough screenshots, video and logs
         if: always()
