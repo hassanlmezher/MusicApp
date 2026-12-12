@@ -3,10 +3,15 @@ import SwiftUI
 struct HomeView: View {
     var selectTab: (AppTab) -> Void
 
-    @StateObject private var model = SearchModel()
+    @StateObject private var feed = HomeFeed()
     @EnvironmentObject private var player: PlayerController
     @EnvironmentObject private var library: LibraryStore
     @EnvironmentObject private var network: NetworkMonitor
+    @EnvironmentObject private var downloads: DownloadManager
+
+    private var historyKey: String {
+        "\(library.recent.first?.id ?? "")|\(library.liked.count)|\(downloads.downloaded.count)"
+    }
 
     var body: some View {
         ScrollView {
@@ -29,7 +34,7 @@ struct HomeView: View {
                     .padding(.horizontal, 20)
                     .appearAnimation(index: 1)
 
-                DJCard(fallback: model.chartTracks)
+                DJCard(fallback: feed.fallbackTracks)
                     .padding(.horizontal, 20)
                     .appearAnimation(index: 2)
 
@@ -48,25 +53,67 @@ struct HomeView: View {
                     }
                 }
 
-                if !model.chartTracks.isEmpty {
-                    VStack(alignment: .leading, spacing: 12) {
-                        SectionHeader("Top 50 right now", subtitle: "Updated daily").padding(.horizontal)
-                        TopSongsGrid(tracks: Array(model.chartTracks.prefix(20)), startRank: 1) { index in
-                            player.play(model.chartTracks, startAt: index)
+                if feed.isPersonalized {
+                    if !feed.suggested.isEmpty {
+                        Shelf(title: "Suggested for You") {
+                            ForEach(Array(feed.suggested.enumerated()), id: \.element.id) { index, track in
+                                Button {
+                                    Haptics.selection()
+                                    player.play(feed.suggested, startAt: index)
+                                } label: {
+                                    CoverCard(title: track.title, subtitle: track.artist,
+                                              url: track.artworkSmallURL ?? track.artworkURL, track: track)
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.96))
+                            }
+                        }
+                        .accessibilityIdentifier("suggestedForYou")
+                    }
+
+                    ForEach(feed.moreLike) { shelf in
+                        Shelf(title: "More Like \(shelf.seed.name)") {
+                            ForEach(Array(shelf.tracks.enumerated()), id: \.element.id) { index, track in
+                                Button {
+                                    Haptics.selection()
+                                    player.play(shelf.tracks, startAt: index)
+                                } label: {
+                                    CoverCard(title: track.title, subtitle: track.artist,
+                                              url: track.artworkSmallURL ?? track.artworkURL, width: 140, track: track)
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.96))
+                            }
+                            ForEach(shelf.artists.prefix(8)) { artist in
+                                NavigationLink { ArtistDetailView(artist: artist) } label: {
+                                    CoverCard(title: artist.name, subtitle: "Artist",
+                                              url: artist.pictureSmallURL ?? artist.pictureURL, circular: true, width: 120)
+                                }
+                                .buttonStyle(PressableStyle(scale: 0.96))
+                            }
                         }
                     }
-                } else if let error = model.homeError {
-                    EmptyStateView(symbol: "wifi.exclamationmark", title: "Can't reach the charts", message: error)
-                } else {
-                    VStack(spacing: 14) {
-                        ForEach(0..<4, id: \.self) { _ in SkeletonRow() }
+                } else if !feed.chartTracks.isEmpty {
+                    VStack(alignment: .leading, spacing: 12) {
+                        SectionHeader("Top 50 right now", subtitle: "Play a few songs and this becomes yours").padding(.horizontal)
+                        TopSongsGrid(tracks: Array(feed.chartTracks.prefix(20)), startRank: 1) { index in
+                            player.play(feed.chartTracks, startAt: index)
+                        }
                     }
-                    .padding(.horizontal, 20)
                 }
 
-                if !model.chartAlbums.isEmpty {
+                if feed.isEmpty {
+                    if let error = feed.error {
+                        EmptyStateView(symbol: "wifi.exclamationmark", title: "Can't reach Deezer", message: error)
+                    } else {
+                        VStack(spacing: 14) {
+                            ForEach(0..<4, id: \.self) { _ in SkeletonRow() }
+                        }
+                        .padding(.horizontal, 20)
+                    }
+                }
+
+                if !feed.isPersonalized && !feed.chartAlbums.isEmpty {
                     Shelf(title: "Albums everyone's playing") {
-                        ForEach(model.chartAlbums) { album in
+                        ForEach(feed.chartAlbums) { album in
                             NavigationLink { AlbumDetailView(album: album) } label: {
                                 CoverCard(title: album.title, subtitle: album.artist, url: album.coverSmallURL ?? album.coverURL)
                             }
@@ -81,8 +128,9 @@ struct HomeView: View {
         }
         .background(HomeBackdrop().ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
-        .task { await model.loadHome() }
-        .refreshable { await model.loadHome(force: true) }
+        // Reload when this phone's listening history changes (a play, a like, a download).
+        .task(id: historyKey) { await feed.load() }
+        .refreshable { await feed.load(force: true) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("homeScreen")
     }
@@ -450,10 +498,10 @@ private struct DJCard: View {
             let found = (try? await DeezerAPI.shared.searchTracks(vibe.query, limit: 40)) ?? []
             return Array(found.shuffled().prefix(30))
         }
-        // Up to five artists you play most, a few top songs each.
-        var counts: [Int: Int] = [:]
-        for t in library.recent + library.liked { if let a = t.artistID { counts[a, default: 0] += 1 } }
-        let artists = counts.sorted { $0.value > $1.value }.prefix(5).map(\.key)
+        // Up to five artists this phone plays, likes or downloads most, a few top songs each.
+        let artists = ListeningStats.shared
+            .topArtists(5, liked: library.liked, downloaded: DownloadManager.shared.downloaded)
+            .map(\.id)
         var mix: [Track] = []
         await withTaskGroup(of: [Track].self) { group in
             for id in artists {

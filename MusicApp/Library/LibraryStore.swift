@@ -53,6 +53,7 @@ final class LibraryStore: ObservableObject {
         recent.removeAll { $0.id == track.id }
         recent.insert(track, at: 0)
         if recent.count > 30 { recent.removeLast(recent.count - 30) }
+        ListeningStats.shared.recordPlay(track)
         scheduleSave()
     }
 

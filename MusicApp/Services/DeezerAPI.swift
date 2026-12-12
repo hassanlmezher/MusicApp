@@ -74,6 +74,18 @@ struct DeezerAPI: Sendable {
         return page.data.map { $0.track() }
     }
 
+    /// Artists Deezer considers similar to this one.
+    func relatedArtists(_ id: Int, limit: Int = 12) async throws -> [Artist] {
+        let page: Page<DZArtist> = try await get("artist/\(id)/related", ["limit": "\(limit)"])
+        return page.data.map { $0.artist() }
+    }
+
+    /// A radio mix seeded by this artist (their songs plus similar artists').
+    func artistRadio(_ id: Int, limit: Int = 25) async throws -> [Track] {
+        let page: Page<DZTrack> = try await get("artist/\(id)/radio", ["limit": "\(limit)"])
+        return page.data.map { $0.track() }
+    }
+
     func artistAlbums(_ id: Int, limit: Int = 50) async throws -> [Album] {
         let page: Page<DZAlbum> = try await get("artist/\(id)/albums", ["limit": "\(limit)"])
         return page.data.map { album in

@@ -25,7 +25,7 @@ struct MusicAppMain: App {
                 .tint(Theme.accent)
         }
         .onChange(of: scenePhase) { phase in
-            if phase == .background { library.saveNow() }
+            if phase == .background { library.saveNow(); ListeningStats.shared.saveNow() }
         }
     }
 }
@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
 
     func applicationWillTerminate(_ application: UIApplication) {
         LibraryStore.shared.saveNow()
+        ListeningStats.shared.saveNow()
     }
 }
 

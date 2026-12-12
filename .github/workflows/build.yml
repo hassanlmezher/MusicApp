@@ -1,4 +1,4 @@
-name: Build IPA + iPhone simulator test
+name: Build iOS + Android
 
 on:
   push:
@@ -7,15 +7,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: build-ipa-${{ github.ref }}
+  group: build-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build MusicApp.ipa and run UI walkthrough
+  ios:
+    name: iOS · MusicApp.ipa and UI walkthrough
     runs-on: macos-latest
     timeout-minutes: 60
 
@@ -88,7 +88,7 @@ jobs:
       - name: Upload MusicApp.ipa
         uses: actions/upload-artifact@v4
         with:
-          name: MusicApp
+          name: MusicApp-iOS
           path: MusicApp.ipa
           if-no-files-found: error
           retention-days: 30
@@ -232,3 +232,68 @@ jobs:
             app.log
           if-no-files-found: warn
           retention-days: 14
+
+  android:
+    name: Android · signed MusicApp.apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # Optional: use your own key from repository secrets instead of android/keystore.
+      - name: Use release key from secrets (if set)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            {
+              echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks"
+              echo "ANDROID_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Signing with the key from repository secrets."
+          else
+            echo "Signing with android/keystore/musicapp-release.jks."
+          fi
+
+      - name: Build signed release APK
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee gradle.log
+
+      - name: Verify signature and collect MusicApp.apk
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          test -f "$APK"
+          APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$APKSIGNER" verify --print-certs "$APK"
+          cp "$APK" ../MusicApp.apk
+          ls -lh ../MusicApp.apk
+
+      - name: Upload MusicApp.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: MusicApp-Android
+          path: MusicApp.apk
+          if-no-files-found: error
+          retention-days: 30

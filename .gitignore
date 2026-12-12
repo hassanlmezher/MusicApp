@@ -9,3 +9,12 @@ xcuserdata/
 graphify-out/
 
 MusicApp [0-9].xcodeproj/
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.apk
+*.aab
