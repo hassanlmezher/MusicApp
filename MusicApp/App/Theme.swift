@@ -115,6 +115,10 @@ extension View {
     /// Fades + lifts a view in on first appearance, staggered by index.
     func appearAnimation(index: Int = 0) -> some View { modifier(AppearModifier(index: index)) }
 
+    /// Fades + lifts a view in when `shown` turns true (and back out), staggered by `order`.
+    /// Used for the Now Playing controls as the player expands.
+    func rise(_ shown: Bool, order: Int) -> some View { modifier(RiseModifier(shown: shown, order: order)) }
+
     /// SF Symbol morph on iOS 17+, crossfade on iOS 16.
     func symbolMorph() -> some View { modifier(SymbolMorph()) }
 
@@ -151,6 +155,21 @@ private struct AppearModifier: ViewModifier {
                 guard !shown else { return }
                 withAnimation(Motion.stagger(index)) { shown = true }
             }
+    }
+}
+
+private struct RiseModifier: ViewModifier {
+    let shown: Bool
+    let order: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 26 + CGFloat(order) * 10)
+            .animation(reduceMotion ? .easeOut(duration: 0.15)
+                       : .spring(response: 0.5, dampingFraction: 0.86).delay(shown ? 0.06 + Double(order) * 0.04 : 0),
+                       value: shown)
     }
 }
 

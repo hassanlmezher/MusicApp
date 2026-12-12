@@ -70,6 +70,14 @@ final class PlayerController: ObservableObject {
         connect(format: AVAudioFormat(standardFormatWithSampleRate: format.sampleRate > 0 ? format.sampleRate : 44_100, channels: 2)!)
         configureSession()
         configureRemoteCommands()
+        // A cover saved after playback started (download finished, backfill) → refresh the lock screen.
+        _ = NotificationCenter.default.addObserver(forName: .artworkUpdated, object: nil, queue: .main) { [weak self] note in
+            let id = note.userInfo?["id"] as? String
+            Task { @MainActor [weak self] in
+                guard let self, let track = self.current, track.id == id else { return }
+                self.loadArtwork(for: track, keepCurrent: true)
+            }
+        }
         observeNotifications()
     }
 
@@ -504,11 +512,13 @@ final class PlayerController: ObservableObject {
         MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
     }
 
-    private func loadArtwork(for track: Track) {
-        artworkImage = nil
-        artworkTrackID = nil
+    private func loadArtwork(for track: Track, keepCurrent: Bool = false) {
+        if !keepCurrent {
+            artworkImage = nil
+            artworkTrackID = nil
+        }
         Task { [weak self] in
-            let image = await ImageLoader.shared.image(for: track.artworkURL, localFile: LocalStore.localArtwork(for: track.id))
+            let image = await ImageLoader.shared.artwork(for: track, large: true)
             guard let self, self.current?.id == track.id, let image else { return }
             self.artworkImage = image
             self.artworkTrackID = track.id

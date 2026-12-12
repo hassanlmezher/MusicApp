@@ -284,38 +284,38 @@ struct TrackMenuItems: View {
     }
 }
 
-/// Animated equalizer bars shown on the playing row.
+/// Animated equalizer bars shown on the playing row. Driven by a TimelineView (paused when the
+/// music is paused or Reduce Motion is on), so they never get stuck mid-animation.
 struct NowPlayingBars: View {
     var animating: Bool
-    @State private var phase = false
+    var tint: Color = Theme.accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private static let speeds: [Double] = [7.3, 9.1, 6.1]
+    private static let phases: [Double] = [0, 1.9, 3.7]
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: 2) {
-            ForEach(0..<3, id: \.self) { i in
-                Capsule()
-                    .fill(Theme.accent)
-                    .frame(width: 3)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .scaleEffect(x: 1, y: scale(for: i), anchor: .bottom)
-                    .animation(barAnimation(i), value: phase)
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animating || reduceMotion)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<3, id: \.self) { i in
+                    Capsule()
+                        .fill(tint)
+                        .frame(width: 3)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .scaleEffect(x: 1, y: level(i, t), anchor: .bottom)
+                }
             }
         }
-        .onAppear { phase.toggle() }
-        .onChange(of: animating) { _ in phase.toggle() }
+        .animation(.easeOut(duration: 0.25), value: animating)
+        .accessibilityHidden(true)
     }
 
-    private func barAnimation(_ i: Int) -> Animation {
-        guard animating, !reduceMotion else { return .easeOut(duration: 0.2) }
-        let durations = [0.42, 0.34, 0.5]
-        return .easeInOut(duration: durations[i]).repeatForever(autoreverses: true)
-    }
-
-    private func scale(for index: Int) -> CGFloat {
-        let high: [CGFloat] = [0.45, 1, 0.65]
-        let low: [CGFloat] = [1, 0.3, 0.85]
-        guard animating else { return 0.3 }
-        return phase ? high[index] : low[index]
+    private func level(_ i: Int, _ t: Double) -> CGFloat {
+        guard animating else { return 0.28 }
+        guard !reduceMotion else { return [0.55, 0.9, 0.7][i] }
+        let v = sin(t * Self.speeds[i] + Self.phases[i]) * 0.6 + sin(t * Self.speeds[i] * 0.47 + Self.phases[i] * 2) * 0.4
+        return 0.28 + 0.72 * CGFloat((v + 1) / 2)
     }
 }
 
@@ -447,17 +447,37 @@ struct SectionHeader: View {
 
 /// Square card used in horizontal shelves and grids.
 struct CoverCard: View {
+    @EnvironmentObject private var player: PlayerController
     let title: String
     let subtitle: String
     let url: URL?
     var circular = false
     var width: CGFloat = 150
+    /// When the card shows a song, its cover loads local-first (works offline).
+    var track: Track?
 
     var body: some View {
         VStack(alignment: circular ? .center : .leading, spacing: 7) {
-            ArtworkView(url: url, cornerRadius: circular ? width / 2 : 12, symbol: circular ? "person.fill" : "square.stack")
-                .frame(width: width, height: width)
-                .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
+            Group {
+                if let track {
+                    ArtworkView(track: track, cornerRadius: 12)
+                } else {
+                    ArtworkView(url: url, cornerRadius: circular ? width / 2 : 12, symbol: circular ? "person.fill" : "square.stack")
+                }
+            }
+            .frame(width: width, height: width)
+            .overlay(alignment: .bottomTrailing) {
+                if let track, player.current?.id == track.id {
+                    NowPlayingBars(animating: player.isPlaying, tint: .white)
+                        .frame(width: 14, height: 12)
+                        .padding(8)
+                        .background(.ultraThinMaterial, in: Circle())
+                        .padding(8)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+            .animation(Motion.snappy, value: player.current?.id == track?.id)
+            .shadow(color: .black.opacity(0.35), radius: 10, y: 6)
             VStack(alignment: circular ? .center : .leading, spacing: 2) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)

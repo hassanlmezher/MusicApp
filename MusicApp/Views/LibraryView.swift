@@ -404,7 +404,7 @@ private struct RecentStrip: View {
                             player.play(tracks, startAt: index)
                         } label: {
                             CoverCard(title: track.title, subtitle: track.artist,
-                                      url: track.artworkSmallURL ?? track.artworkURL, width: 112)
+                                      url: track.artworkSmallURL ?? track.artworkURL, width: 112, track: track)
                         }
                         .buttonStyle(PressableStyle(scale: 0.95))
                     }

@@ -35,6 +35,7 @@
 		D1427C2DFA59A5276284E8B6 /* MetadataServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A018F69B5981EFCAA61383F /* MetadataServices.swift */; };
 		DC95FF54E8C5A0E583B1C5CD /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF1F32C3B002F7A001D4F5C3 /* Components.swift */; };
 		E7437CAB33656BA56D2DB9CA /* StreamResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80E15C98AC1271086B2C4FC5 /* StreamResolver.swift */; };
+		FECAE839CF1F6CA6E74FC657 /* ArtworkStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DD92B4569D9175C418B6678 /* ArtworkStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -54,6 +55,7 @@
 		0FEB9E53005951A5A6E31B81 /* SpotifyImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImport.swift; sourceTree = "<group>"; };
 		1C5A77EEB13AD2BE146E0DC3 /* Equalizer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Equalizer.swift; sourceTree = "<group>"; };
 		21683976769B4DFDF1CE341B /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
+		2DD92B4569D9175C418B6678 /* ArtworkStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtworkStore.swift; sourceTree = "<group>"; };
 		37FE14DE2C8C7F029239A13A /* Appearance.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appearance.swift; sourceTree = "<group>"; };
 		45204540128E0FE2E406F114 /* NowPlayingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowPlayingView.swift; sourceTree = "<group>"; };
 		48B03EDA49FB0FAB74D013B8 /* SpotifyImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpotifyImportView.swift; sourceTree = "<group>"; };
@@ -133,6 +135,7 @@
 		35C08DF558BA32039B89954B /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				2DD92B4569D9175C418B6678 /* ArtworkStore.swift */,
 				4E0AC74F0D96A8B2895292D4 /* DeezerAPI.swift */,
 				9C864107B16DF30D4DC2CB89 /* ImageLoader.swift */,
 				4A018F69B5981EFCAA61383F /* MetadataServices.swift */,
@@ -315,6 +318,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				007B3F5AD28D34A57785AE93 /* Appearance.swift in Sources */,
+				FECAE839CF1F6CA6E74FC657 /* ArtworkStore.swift in Sources */,
 				4A54588BB55788BDD0245641 /* AudioSource.swift in Sources */,
 				DC95FF54E8C5A0E583B1C5CD /* Components.swift in Sources */,
 				30CAA3F8AEBEA9DF341914A9 /* DeezerAPI.swift in Sources */,

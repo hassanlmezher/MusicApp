@@ -13,6 +13,8 @@ struct NowPlayingView: View {
     @State private var showCar = false
     @State private var showSleep = false
     @State private var palette: [Color] = []
+    /// Drives the expand / collapse morph: artwork grows out of the mini player, controls rise in.
+    @State private var presented = false
 
     // Interactive dismiss
     @State private var dragOffset: CGFloat = 0
@@ -45,6 +47,7 @@ struct NowPlayingView: View {
                                 .frame(maxHeight: .infinity)
                             titleRow(track)
                                 .padding(.horizontal, 24)
+                                .rise(presented, order: 0)
                                 .transition(.opacity)
                         }
 
@@ -54,10 +57,13 @@ struct NowPlayingView: View {
                             }
                             .padding(.horizontal, 24)
                             .padding(.top, 14)
+                            .rise(presented, order: 1)
                             transport
                                 .padding(.top, 4)
+                                .rise(presented, order: 2)
                             chipRow
                                 .padding(.top, 14)
+                                .rise(presented, order: 3)
                             upNextHandle
                                 .padding(.top, 12)
                                 .padding(.bottom, geo.safeAreaInsets.bottom > 0 ? 2 : 12)
@@ -108,13 +114,33 @@ struct NowPlayingView: View {
             Text(sleep.isActive ? "Music pauses in \(sleep.shortLabel)." : "Pause the music after a while.")
         }
         .task(id: player.current?.id) {
-            guard let track = player.current else { return }
-            let colors = await ImageLoader.shared.palette(for: track.artworkSmallURL ?? track.artworkURL,
-                                                          localFile: LocalStore.localArtwork(for: track.id))
-            withAnimation(.easeInOut(duration: 0.9)) { palette = colors }
+            await refreshPalette()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .artworkUpdated)) { note in
+            // A sharper offline cover was just saved: re-extract the background colours from it.
+            guard note.userInfo?["id"] as? String == player.current?.id else { return }
+            Task { await refreshPalette() }
+        }
+        .onAppear {
+            if reduceMotion { presented = true } else { withAnimation(Motion.sheet) { presented = true } }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("nowPlaying")
+    }
+
+    /// Colours for the adaptive background, extracted from the local cover when there is one (works offline).
+    private func refreshPalette() async {
+        guard let track = player.current else { return }
+        let colors = await ImageLoader.shared.palette(for: track)
+        guard !colors.isEmpty || palette.isEmpty else { return }
+        withAnimation(.easeInOut(duration: 0.9)) { palette = colors }
+    }
+
+    /// Collapses back into the mini player: the artwork shrinks while the sheet slides down.
+    private func close() {
+        Haptics.soft()
+        withAnimation(Motion.sheet) { presented = false }
+        ui.showPlayer = false
     }
 
     private func setSleep(_ mode: SleepTimer.Mode) {
@@ -139,8 +165,7 @@ struct NowPlayingView: View {
 
     private func finishDismissDrag(_ v: DragGesture.Value) {
         if dragOffset > 150 || (dragOffset > 20 && v.predictedEndTranslation.height > 450) {
-            Haptics.soft()
-            ui.showPlayer = false
+            close()
         } else {
             withAnimation(Motion.bouncy) { dragOffset = 0 }
         }
@@ -182,8 +207,7 @@ struct NowPlayingView: View {
     private var header: some View {
         HStack(spacing: 8) {
             Button {
-                Haptics.soft()
-                ui.showPlayer = false
+                close()
             } label: {
                 Image(systemName: "chevron.down")
                     .font(.system(size: 15, weight: .bold))
@@ -222,12 +246,21 @@ struct NowPlayingView: View {
     private func artwork(_ track: Track) -> some View {
         GeometryReader { geo in
             let side = max(120, min(geo.size.width - 48, geo.size.height - 28))
+            let playing = player.isPlaying || player.isLoading
             ZStack {
+                // Coloured glow under the cover. Blur is static; only scale + opacity animate,
+                // so the "lifted while playing / resting while paused" change stays cheap.
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(palette.first ?? .black)
+                    .frame(width: side, height: side)
+                    .blur(radius: 38)
+                    .scaleEffect(playing ? 0.94 : 0.72)
+                    .offset(y: playing ? 26 : 10)
+                    .opacity(playing ? 0.75 : 0.28)
                 ArtworkView(track: track, large: true, cornerRadius: 22)
                     .frame(width: side, height: side)
                     .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(Color.white.opacity(0.1)))
                     .matchedGeometryEffect(id: "artwork-\(track.id)", in: ns)
-                    .shadow(color: (palette.first ?? .black).opacity(0.6), radius: 44, y: 24)
                     .shadow(color: .black.opacity(0.35), radius: 12, y: 8)
                     .id(track.id)
                     .transition(artworkTransition)
@@ -242,7 +275,10 @@ struct NowPlayingView: View {
                         }
                     }
             }
-            .scaleEffect(player.isPlaying || player.isLoading ? 1 : 0.86)
+            .scaleEffect(playing ? 1 : 0.86)
+            // Expand / collapse: grows out of (and back into) the mini player at the bottom.
+            .scaleEffect(presented ? 1 : 0.16, anchor: .bottomLeading)
+            .opacity(presented ? 1 : 0.6)
             .offset(x: artDrag)
             .rotation3DEffect(.degrees(reduceMotion ? 0 : Double(artDrag / 18)), axis: (x: 0, y: 1, z: 0), perspective: 0.6)
             .opacity(1 - min(0.5, abs(artDrag) / 500))

@@ -82,7 +82,8 @@ final class SleepTimer: ObservableObject {
 // MARK: - Waveform scrubber
 
 /// Seekable waveform. Bar heights are derived from the track id so each song has its own shape;
-/// bars near the playhead breathe while music plays.
+/// bars near the playhead breathe while music plays (TimelineView, paused when idle).
+/// Dragging lifts the waveform, ticks a light haptic every few bars and previews the time.
 struct WaveformScrubber: View {
     let trackID: String
     @ObservedObject var clock: PlaybackClock
@@ -92,10 +93,11 @@ struct WaveformScrubber: View {
 
     @State private var dragging = false
     @State private var dragValue: Double = 0
-    @State private var pulse = false
+    @State private var lastTickBar = -1
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let barCount = 52
+    private static let tickEvery = 4
     private var shown: Double { dragging ? dragValue : clock.currentTime }
 
     private var heights: [CGFloat] {
@@ -117,16 +119,22 @@ struct WaveformScrubber: View {
                 let spacing: CGFloat = 2.4
                 let barW = max(1.5, (geo.size.width - spacing * CGFloat(Self.barCount - 1)) / CGFloat(Self.barCount))
                 let headIndex = Int(fraction * Double(Self.barCount))
-                HStack(alignment: .center, spacing: spacing) {
-                    ForEach(0..<Self.barCount, id: \.self) { i in
-                        let played = Double(i) / Double(Self.barCount) < fraction
-                        let near = abs(i - headIndex) < 4 && isPlaying && !reduceMotion
-                        Capsule()
-                            .fill(played ? tint : tint.opacity(0.24))
-                            .frame(width: barW, height: geo.size.height * hs[i])
-                            .scaleEffect(y: near ? (pulse ? 1.18 : 0.86) : 1)
-                            .animation(near ? .easeInOut(duration: 0.42).repeatForever().delay(Double(i % 4) * 0.08) : .default,
-                                       value: pulse)
+                let breathing = isPlaying && !dragging && !reduceMotion
+                TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !breathing)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    HStack(alignment: .center, spacing: spacing) {
+                        ForEach(0..<Self.barCount, id: \.self) { i in
+                            let played = Double(i) / Double(Self.barCount) < fraction
+                            let distance = abs(i - headIndex)
+                            let breathe: CGFloat = breathing && distance < 4
+                                ? 1 + 0.16 * CGFloat(sin(t * 7 + Double(i) * 0.9)) * CGFloat(4 - distance) / 4
+                                : 1
+                            Capsule()
+                                .fill(played ? tint : tint.opacity(0.24))
+                                .frame(width: barW, height: geo.size.height * hs[i])
+                                .scaleEffect(y: breathe)
+                                .scaleEffect(y: dragging && distance < 3 ? 1.25 : 1)
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -135,9 +143,19 @@ struct WaveformScrubber: View {
                 .gesture(
                     DragGesture(minimumDistance: 0)
                         .onChanged { v in
-                            if !dragging { Haptics.soft() }
+                            if !dragging {
+                                Haptics.soft()
+                                lastTickBar = -1
+                            }
                             dragging = true
-                            dragValue = max(0, min(1, v.location.x / geo.size.width)) * clock.duration
+                            let f = max(0, min(1, v.location.x / max(1, geo.size.width)))
+                            dragValue = f * clock.duration
+                            // Tactile ticks while scrubbing, a light one every few bars.
+                            let bar = Int(f * Double(Self.barCount)) / Self.tickEvery
+                            if bar != lastTickBar {
+                                if lastTickBar >= 0 { Haptics.selection() }
+                                lastTickBar = bar
+                            }
                         }
                         .onEnded { _ in
                             onSeek(dragValue)
@@ -146,23 +164,29 @@ struct WaveformScrubber: View {
                         }
                 )
                 .animation(Motion.snappy, value: dragging)
-                .animation(.linear(duration: 0.25), value: fraction)
+                .animation(dragging ? .interactiveSpring(response: 0.18, dampingFraction: 0.86) : .linear(duration: 0.25),
+                           value: fraction)
             }
             .frame(height: 34)
             .accessibilityElement()
             .accessibilityLabel("Playback position")
             .accessibilityValue("\(shown.mmss) of \(clock.duration.mmss)")
+            .accessibilityAdjustableAction { direction in
+                let step = max(5, clock.duration / 20)
+                onSeek(min(clock.duration, max(0, clock.currentTime + (direction == .increment ? step : -step))))
+            }
             .accessibilityIdentifier("scrubber")
 
             HStack {
                 Text(shown.mmss)
+                    .scaleEffect(dragging ? 1.18 : 1, anchor: .leading)
                 Spacer()
                 Text("-" + max(0, clock.duration - shown).mmss)
             }
             .font(.caption2.monospacedDigit().weight(.semibold))
             .foregroundStyle(dragging ? .primary : .secondary)
+            .animation(Motion.snappy, value: dragging)
         }
-        .onAppear { pulse = true }
     }
 }
 
@@ -337,8 +361,7 @@ struct CarModeView: View {
         .preferredColorScheme(.dark)
         .task(id: player.current?.id) {
             guard let track = player.current else { return }
-            let colors = await ImageLoader.shared.palette(for: track.artworkSmallURL ?? track.artworkURL,
-                                                          localFile: LocalStore.localArtwork(for: track.id))
+            let colors = await ImageLoader.shared.palette(for: track)
             withAnimation(.easeInOut(duration: 0.9)) { palette = colors }
         }
     }

@@ -117,14 +117,18 @@ struct MiniPlayerBar: View {
                     .frame(width: 46, height: 46)
                     .shadow(color: .black.opacity(0.45), radius: 6, y: 3)
                     .id("art-\(track.id)")
+                    .transition(artSwap)
+                // Only the text slides on skip, so it is clipped on its own.
+                ZStack(alignment: .leading) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                    .id("text-\(track.id)")
                     .transition(slide)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(track.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
-                .id("text-\(track.id)")
-                .transition(slide)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
 
                 ZStack {
                     if player.isLoading {
@@ -162,7 +166,6 @@ struct MiniPlayerBar: View {
             .padding(.leading, 8)
             .padding(.trailing, 10)
             .padding(.vertical, 8)
-            .clipped()
             .animation(Motion.smooth, value: track.id)
 
             MiniProgress(clock: player.clock)
@@ -203,6 +206,12 @@ struct MiniPlayerBar: View {
         )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("miniPlayer")
+    }
+
+    /// Cover crossfades with a small spring scale when the song changes.
+    private var artSwap: AnyTransition {
+        .asymmetric(insertion: .scale(scale: 0.7).combined(with: .opacity),
+                    removal: .scale(scale: 1.15).combined(with: .opacity))
     }
 
     private var slide: AnyTransition {

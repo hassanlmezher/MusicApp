@@ -183,13 +183,9 @@ final class DownloadManager: ObservableObject {
                 let meta = try JSONEncoder().encode(track)
                 try meta.write(to: LocalStore.metadataFile(for: id), options: .atomic)
 
-                // Cover art (high-res when available)
-                if let artURL = await ArtworkService.shared.bestArtworkURL(for: track) ?? track.artworkURL,
-                   let result = try? await URLSession.shared.data(from: artURL),
-                   let image = UIImage(data: result.0),
-                   let jpg = image.jpegData(compressionQuality: 0.9) {
-                    try? jpg.write(to: LocalStore.artworkFile(for: id), options: .atomic)
-                }
+                // Cover art: iTunes 1400 px → Deezer XL → Deezer small. If every fetch fails,
+                // the launch / back-online backfill (ArtworkBackfill) retries later.
+                await ArtworkStore.fetchAndSave(for: track)
 
                 // Synced lyrics
                 if let lrc = await LyricsService.shared.rawLRC(for: track) {

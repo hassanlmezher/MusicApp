@@ -37,6 +37,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         LocalStore.clearStreamCache()
         _ = DownloadManager.shared
         _ = PlayerController.shared
+        // Fix missing / low-res covers of existing downloads now, and again whenever we come back online.
+        ArtworkBackfill.shared.start()
         return true
     }
 

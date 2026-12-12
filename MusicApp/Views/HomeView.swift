@@ -41,7 +41,7 @@ struct HomeView: View {
                                 player.play(Array(library.recent), startAt: index)
                             } label: {
                                 CoverCard(title: track.title, subtitle: track.artist,
-                                          url: track.artworkSmallURL ?? track.artworkURL, width: 140)
+                                          url: track.artworkSmallURL ?? track.artworkURL, width: 140, track: track)
                             }
                             .buttonStyle(PressableStyle(scale: 0.96))
                         }
@@ -106,8 +106,7 @@ private struct HomeBackdrop: View {
         }
         .task(id: player.current?.id) {
             guard let track = player.current else { palette = []; return }
-            palette = await ImageLoader.shared.palette(for: track.artworkSmallURL ?? track.artworkURL,
-                                                       localFile: LocalStore.localArtwork(for: track.id))
+            palette = await ImageLoader.shared.palette(for: track)
         }
     }
 }
