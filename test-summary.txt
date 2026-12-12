@@ -1,0 +1,3 @@
+Test Case '-[MusicAppUITests.MusicAppUITests testFullWalkthrough]' started.
+Test Case '-[MusicAppUITests.MusicAppUITests testFullWalkthrough]' passed (283.399 seconds).
+** TEST EXECUTE SUCCEEDED **
