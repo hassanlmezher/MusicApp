@@ -60,6 +60,7 @@ final class MusicAppUITests: XCTestCase {
                 app.swipeUp()
                 pause(1)
                 snap("album-tracks")
+                checkLastRowClearsTabBar("album-bottom")
                 goBack()
             }
         }
@@ -192,16 +193,20 @@ final class MusicAppUITests: XCTestCase {
     /// Likes the first search results so the Liked Songs list is longer than the screen.
     private func likeSongs(_ wanted: Int) {
         var done = Set<String>()
+        app.swipeUp(velocity: .slow) // closes the keyboard, which covers the lower rows
+        pause(1)
         for _ in 0..<4 where done.count < wanted {
             let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
             for i in 0..<min(rows.count, 14) where done.count < wanted {
                 let row = rows.element(boundBy: i)
-                guard row.exists, row.frame.minY > 200, row.frame.maxY < app.frame.height - 180 else { continue }
+                guard row.exists, row.frame.minY > 200, row.frame.maxY < app.frame.height - 180, row.isHittable else { continue }
                 let label = row.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "|")
                 guard !done.contains(label) else { continue }
                 row.press(forDuration: 1.0)
                 let like = app.buttons.matching(NSPredicate(format: "label ==[c] 'Like'")).firstMatch
-                if like.waitForExistence(timeout: 3) { like.tap(); done.insert(label) } else { app.tap() }
+                if like.waitForExistence(timeout: 3) { like.tap(); done.insert(label) } else {
+                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() // close the menu
+                }
                 pause(0.7)
             }
             app.swipeUp(velocity: .slow)
