@@ -73,9 +73,6 @@ struct RootView: View {
     private func tabRoot<Content: View>(_ which: AppTab, @ViewBuilder content: () -> Content) -> some View {
         let selected = tab == which
         return NavigationStack { content() }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                Color.clear.frame(height: player.current == nil ? 74 : 142)
-            }
             .opacity(selected ? 1 : 0)
             .scaleEffect(selected ? 1 : 0.985)
             .allowsHitTesting(selected)
@@ -85,6 +82,24 @@ struct RootView: View {
     }
 
     private func configureAppearance() { Appearance.configure() }
+}
+
+/// Lets a screen scroll clear of the floating tab bar and mini player. It has to sit on the scroll
+/// view itself: insets added around a NavigationStack don't reach the screens inside it.
+private struct BottomBarInset: ViewModifier {
+    @EnvironmentObject private var player: PlayerController
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) {
+            Color.clear
+                .frame(height: player.current == nil ? 74 : 142)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
+extension View {
+    func bottomBarInset() -> some View { modifier(BottomBarInset()) }
 }
 
 struct TrackBatch: Identifiable {

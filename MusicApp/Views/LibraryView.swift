@@ -31,6 +31,7 @@ struct LibraryView: View {
             .padding(.bottom, 24)
             .animation(Motion.smooth, value: section)
         }
+        .bottomBarInset()
         .background(Theme.background.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .alert("New Playlist", isPresented: $showNewPlaylist) {
@@ -551,6 +552,7 @@ struct TrackListScreen<Header: View>: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .bottomBarInset()
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)

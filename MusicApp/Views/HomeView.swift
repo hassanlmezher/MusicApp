@@ -126,6 +126,7 @@ struct HomeView: View {
             .padding(.bottom, 24)
             .animation(Motion.smooth, value: player.current == nil)
         }
+        .bottomBarInset()
         .background(HomeBackdrop().ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         // Reload when this phone's listening history changes (a play, a like, a download).

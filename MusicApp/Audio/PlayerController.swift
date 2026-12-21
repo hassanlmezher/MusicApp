@@ -51,6 +51,12 @@ final class PlayerController: ObservableObject {
     private let playerNode = AVAudioPlayerNode()
     private var connectedFormat: AVAudioFormat?
     private var file: AVAudioFile?
+    /// Set instead of `file` while a song plays during its download.
+    private var stream: ProgressiveStream?
+    private var streamWaiting = false
+    private var streamBuffers = 0
+    private var streamFrames: AVAudioFramePosition = 0
+    private var hasSource: Bool { file != nil || stream != nil }
     private var sampleRate: Double = 44_100
     private var seekFrame: AVAudioFramePosition = 0
     private var scheduleToken = 0
@@ -164,7 +170,7 @@ final class PlayerController: ObservableObject {
     func togglePlayPause() { isPlaying ? pause() : resume() }
 
     func pause() {
-        guard file != nil else { return }
+        guard hasSource else { return }
         updateClock()
         playerNode.pause()
         engine.pause()
@@ -173,14 +179,14 @@ final class PlayerController: ObservableObject {
     }
 
     func resume() {
-        guard file != nil else {
+        guard hasSource else {
             if let i = currentIndex { load(index: i) }
             return
         }
         do {
             try AVAudioSession.sharedInstance().setActive(true)
             if !engine.isRunning { try engine.start() }
-            playerNode.play()
+            if !streamWaiting { playerNode.play() }
             isPlaying = true
             startTimer()
             updateNowPlaying()
@@ -201,14 +207,15 @@ final class PlayerController: ObservableObject {
     }
 
     func seek(to time: Double) {
-        guard let file else { return }
+        adoptFinishedStream()
+        guard hasSource else { return }
         let clamped = max(0, min(time, clock.duration - 0.5))
         let frame = AVAudioFramePosition(clamped * sampleRate)
         let resumeAfter = isPlaying
         scheduleToken += 1
         playerNode.stop()
-        schedule(file: file, from: frame)
-        if resumeAfter {
+        scheduleSource(from: frame)
+        if resumeAfter && !streamWaiting {
             if !engine.isRunning { try? engine.start() }
             playerNode.play()
         }
@@ -222,6 +229,7 @@ final class PlayerController: ObservableObject {
         playerNode.stop()
         engine.pause()
         file = nil
+        clearStream()
         isPlaying = false
         isLoading = false
         stopTimer()
@@ -238,6 +246,7 @@ final class PlayerController: ObservableObject {
         scheduleToken += 1
         playerNode.stop()
         file = nil
+        clearStream()
         currentIndex = index
         isLoading = true
         isPlaying = false
@@ -250,21 +259,179 @@ final class PlayerController: ObservableObject {
 
         loadTask = Task { [weak self] in
             do {
-                let url = try await AudioSource.playableFile(for: track)
+                let url: URL
+                if let ready = await AudioSource.readyFile(for: track) {
+                    url = ready
+                } else {
+                    // Not on the device: start playing as soon as the first seconds arrive.
+                    let source = ProgressiveStream(track: track)
+                    source.onUpdate = { [weak self, weak source] in
+                        guard let self, let source, generation == self.loadGeneration else { return }
+                        self.streamUpdated(source)
+                    }
+                    do {
+                        url = try await source.run()
+                    } catch {
+                        // Already playing: finish what has been downloaded before reporting the problem.
+                        if let self, generation == self.loadGeneration, !Task.isCancelled, self.stream === source {
+                            if !source.isComplete { source.failure = error }
+                            self.streamUpdated(source)
+                            return
+                        }
+                        throw error
+                    }
+                    if let self, generation == self.loadGeneration, self.stream === source {
+                        self.prefetchNext()
+                        return
+                    }
+                }
                 let audioFile = try AVAudioFile(forReading: url)
                 guard let self, generation == self.loadGeneration, !Task.isCancelled else { return }
                 self.start(file: audioFile)
                 self.prefetchNext()
             } catch {
                 guard let self, generation == self.loadGeneration, !Task.isCancelled else { return }
-                self.isLoading = false
-                self.errorMessage = "\(track.title): \(error.localizedDescription)"
-                // Skip unplayable tracks automatically (e.g. not downloaded while offline).
-                if index + 1 < self.queue.count {
-                    try? await Task.sleep(nanoseconds: 1_200_000_000)
-                    if generation == self.loadGeneration { self.load(index: index + 1) }
+                await self.loadFailed(error, track: track, index: index, generation: generation)
+            }
+        }
+    }
+
+    private func loadFailed(_ error: Error, track: Track, index: Int, generation: Int) async {
+        isLoading = false
+        errorMessage = "\(track.title): \(error.localizedDescription)"
+        // Skip unplayable tracks automatically (e.g. not downloaded while offline).
+        if index + 1 < queue.count {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if generation == loadGeneration { load(index: index + 1) }
+        }
+    }
+
+    // MARK: - Progressive playback
+
+    private func clearStream() {
+        stream = nil
+        streamWaiting = false
+    }
+
+    /// New audio arrived (or the download ended) for the current song.
+    private func streamUpdated(_ source: ProgressiveStream) {
+        if stream == nil {
+            guard file == nil, source.canPlay(seconds: 3) else { return }
+            start(stream: source)
+        } else if stream === source {
+            if streamWaiting {
+                guard source.canPlay(seconds: 5) else { return }
+                streamWaiting = false
+                isLoading = false
+                fillStream()
+                if isPlaying && !streamWaiting && stream != nil {
+                    if !engine.isRunning { try? engine.start() }
+                    if engine.isRunning { playerNode.play() }
+                    updateNowPlaying()
+                }
+            } else {
+                fillStream()
+            }
+        }
+    }
+
+    private func start(stream source: ProgressiveStream) {
+        guard let format = source.format else { return }
+        stream = source
+        sampleRate = format.sampleRate
+        if let exact = source.duration { clock.duration = exact }
+        if connectedFormat != format {
+            engine.stop()
+            connect(format: format)
+        }
+        scheduleStream(from: 0)
+        do {
+            try AVAudioSession.sharedInstance().setActive(true)
+            if !engine.isRunning {
+                engine.prepare()
+                try engine.start()
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+            isLoading = false
+            return
+        }
+        playerNode.play()
+        isLoading = false
+        isPlaying = true
+        startTimer()
+        updateNowPlaying()
+        if let track = current { LibraryStore.shared.markPlayed(track) }
+    }
+
+    private func scheduleSource(from frame: AVAudioFramePosition) {
+        if let file { schedule(file: file, from: frame) } else { scheduleStream(from: frame) }
+    }
+
+    /// Restarts the buffer chain at `frame`; the player node must be stopped.
+    private func scheduleStream(from frame: AVAudioFramePosition) {
+        guard let stream else { return }
+        scheduleToken += 1
+        seekFrame = max(0, frame)
+        streamBuffers = 0
+        streamFrames = 0
+        stream.seek(toFrame: seekFrame)
+        streamWaiting = !stream.canPlay(seconds: 1)
+        isLoading = streamWaiting
+        if !streamWaiting { fillStream() }
+    }
+
+    /// Keeps about 12 s of decoded audio queued on the player node.
+    private func fillStream() {
+        guard let stream, !streamWaiting else { return }
+        let token = scheduleToken
+        while streamBuffers < 12, let buffer = stream.nextBuffer() {
+            streamBuffers += 1
+            streamFrames += AVAudioFramePosition(buffer.frameLength)
+            playerNode.scheduleBuffer(buffer, completionCallbackType: .dataPlayedBack) { @Sendable [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, token == self.scheduleToken else { return }
+                    self.streamBuffers -= 1
+                    self.fillStream()
                 }
             }
+        }
+        guard streamBuffers == 0 else { return }
+        if stream.isDrained {
+            if let error = stream.failure, let track = current, let index = currentIndex {
+                let generation = loadGeneration
+                scheduleToken += 1
+                playerNode.stop()
+                file = nil
+                clearStream()
+                isPlaying = false
+                updateNowPlaying()
+                Task { await loadFailed(error, track: track, index: index, generation: generation) }
+            } else {
+                Task { @MainActor [weak self] in self?.segmentFinished(token: token) }
+            }
+        } else {
+            // Playback caught up with the download: hold the position until more audio arrives.
+            let position = seekFrame + streamFrames
+            playerNode.stop()
+            scheduleStream(from: position)
+            clock.currentTime = min(Double(position) / sampleRate, clock.duration)
+        }
+    }
+
+    /// Once the download is stored, seeks and replays use the cached file like any other song.
+    private func adoptFinishedStream() {
+        guard let url = stream?.finishedFile, let audioFile = try? AVAudioFile(forReading: url) else { return }
+        clearStream()
+        isLoading = false
+        file = audioFile
+        sampleRate = audioFile.processingFormat.sampleRate
+        clock.duration = Double(audioFile.length) / sampleRate
+        if connectedFormat != audioFile.processingFormat {
+            scheduleToken += 1
+            playerNode.stop()
+            engine.stop()
+            connect(format: audioFile.processingFormat)
         }
     }
 
@@ -321,7 +488,7 @@ final class PlayerController: ObservableObject {
     }
 
     private func segmentFinished(token: Int) {
-        guard token == scheduleToken, file != nil else { return }
+        guard token == scheduleToken, hasSource else { return }
         advance(auto: true)
     }
 
@@ -346,7 +513,8 @@ final class PlayerController: ObservableObject {
             isPlaying = false
             scheduleToken += 1
             playerNode.stop()
-            if let file { schedule(file: file, from: 0) }
+            adoptFinishedStream()
+            scheduleSource(from: 0)
             clock.currentTime = 0
             stopTimer()
             updateNowPlaying()
@@ -438,18 +606,22 @@ final class PlayerController: ObservableObject {
     }
 
     private func handleEngineConfigurationChange() {
-        guard let file else { return }
+        guard let format = file?.processingFormat ?? stream?.format else { return }
         let position = clock.currentTime
         let resumeAfter = isPlaying
-        connect(format: file.processingFormat)
+        connect(format: format)
         do {
             engine.prepare()
             try engine.start()
         } catch { return }
         scheduleToken += 1
         playerNode.stop()
-        schedule(file: file, from: AVAudioFramePosition(position * sampleRate))
-        if resumeAfter { playerNode.play() } else { engine.pause() }
+        scheduleSource(from: AVAudioFramePosition(position * sampleRate))
+        if resumeAfter {
+            if !streamWaiting { playerNode.play() }
+        } else {
+            engine.pause()
+        }
     }
 
     // MARK: - Now Playing / remote commands

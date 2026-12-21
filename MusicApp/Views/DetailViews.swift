@@ -92,6 +92,7 @@ struct AlbumDetailView: View {
                 .padding(.bottom, 30)
             }
         }
+        .bottomBarInset()
         .background(Theme.background.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)
@@ -214,6 +215,7 @@ struct ArtistDetailView: View {
             }
             .padding(.bottom, 30)
         }
+        .bottomBarInset()
         .background(Theme.background.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)

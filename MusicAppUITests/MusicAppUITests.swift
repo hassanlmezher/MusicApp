@@ -46,6 +46,8 @@ final class MusicAppUITests: XCTestCase {
             snap("search-songs")
         }
 
+        likeSongs(9)
+
         // 3. Albums scope → album detail
         if tapIfExists(element("scope-Albums")) {
             pause(4)
@@ -166,10 +168,16 @@ final class MusicAppUITests: XCTestCase {
                 snap("library-playlist-created")
             }
         }
+        app.swipeUp(); app.swipeUp()
+        pause(1.5)
+        snap("library-bottom")
+        app.swipeDown(); app.swipeDown()
+        pause(1)
 
         if tapIfExists(element("likedTile")) {
             pause(2)
             snap("liked-songs")
+            checkLastRowClearsTabBar("liked-songs-bottom")
             goBack()
         }
         if tapIfExists(element("downloadsTile")) {
@@ -180,6 +188,42 @@ final class MusicAppUITests: XCTestCase {
     }
 
     // MARK: Helpers
+
+    /// Likes the first search results so the Liked Songs list is longer than the screen.
+    private func likeSongs(_ wanted: Int) {
+        var done = Set<String>()
+        for _ in 0..<4 where done.count < wanted {
+            let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
+            for i in 0..<min(rows.count, 14) where done.count < wanted {
+                let row = rows.element(boundBy: i)
+                guard row.exists, row.frame.minY > 200, row.frame.maxY < app.frame.height - 180 else { continue }
+                let label = row.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "|")
+                guard !done.contains(label) else { continue }
+                row.press(forDuration: 1.0)
+                let like = app.buttons.matching(NSPredicate(format: "label ==[c] 'Like'")).firstMatch
+                if like.waitForExistence(timeout: 3) { like.tap(); done.insert(label) } else { app.tap() }
+                pause(0.7)
+            }
+            app.swipeUp(velocity: .slow)
+            pause(0.8)
+        }
+        print("Liked \(done.count) songs")
+        for _ in 0..<4 { app.swipeDown() }
+    }
+
+    /// The end of a long list must scroll clear of the mini player / tab bar.
+    private func checkLastRowClearsTabBar(_ name: String) {
+        for _ in 0..<5 { app.swipeUp() }
+        pause(1.5)
+        snap(name)
+        let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
+        let bottom = (0..<rows.count).map { rows.element(boundBy: $0) }.filter(\.exists).map(\.frame.maxY).max() ?? 0
+        let mini = element("miniPlayer")
+        let bar = mini.exists ? mini.frame.minY : element("tab-Library").frame.minY
+        print("Last row bottom \(bottom), bar top \(bar), rows \(rows.count)")
+        XCTAssertGreaterThan(bottom, 0)
+        XCTAssertLessThanOrEqual(bottom, bar + 1, "The last row is hidden behind the bottom bar")
+    }
 
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch

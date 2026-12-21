@@ -97,6 +97,7 @@ struct SearchView: View {
             .animation(Motion.smooth, value: network.isOnlinePublished)
         }
         .scrollDismissesKeyboard(.immediately)
+        .bottomBarInset()
         .background(Theme.background.ignoresSafeArea())
         .navigationTitle("Search")
         .searchable(text: $model.query, placement: .navigationBarDrawer(displayMode: .always),
@@ -359,6 +360,7 @@ struct GenreView: View {
             }
             .padding(.bottom, 24)
         }
+        .bottomBarInset()
         .background(Theme.background.ignoresSafeArea())
         .ignoresSafeArea(edges: .top)
         .navigationBarTitleDisplayMode(.inline)

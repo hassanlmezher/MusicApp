@@ -4,15 +4,26 @@ import Foundation
 /// Decides where audio comes from: the offline download if present, otherwise a resolved stream
 /// that is fetched into a small on-disk cache so it can be fed through AVAudioEngine (needed for the EQ).
 enum AudioSource {
-    static func playableFile(for track: Track) async throws -> URL {
+    static func cacheFile(for track: Track) -> URL {
+        LocalStore.streamCache.appendingPathComponent("\(LocalStore.safe(track.id)).m4a")
+    }
+
+    /// Audio that is already on the device (offline download or stream cache).
+    static func readyFile(for track: Track) async -> URL? {
         if let local = LocalStore.localAudio(for: track.id) {
             return local
         }
-        let cached = LocalStore.streamCache.appendingPathComponent("\(LocalStore.safe(track.id)).m4a")
+        let cached = cacheFile(for: track)
         if FileManager.default.fileExists(atPath: cached.path), AudioPreparer.canOpen(cached) {
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cached.path)
             return cached
         }
+        return nil
+    }
+
+    static func playableFile(for track: Track) async throws -> URL {
+        if let ready = await readyFile(for: track) { return ready }
+        let cached = cacheFile(for: track)
         let stream = try await StreamResolver.shared.resolve(track)
         let partial = LocalStore.streamCache.appendingPathComponent("partial-\(UUID().uuidString).m4a")
         do {
