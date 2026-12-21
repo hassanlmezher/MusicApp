@@ -46,8 +46,6 @@ final class MusicAppUITests: XCTestCase {
             snap("search-songs")
         }
 
-        likeSongs(9)
-
         // 3. Albums scope → album detail
         if tapIfExists(element("scope-Albums")) {
             pause(4)
@@ -60,7 +58,6 @@ final class MusicAppUITests: XCTestCase {
                 app.swipeUp()
                 pause(1)
                 snap("album-tracks")
-                checkLastRowClearsTabBar("album-bottom")
                 goBack()
             }
         }
@@ -169,16 +166,10 @@ final class MusicAppUITests: XCTestCase {
                 snap("library-playlist-created")
             }
         }
-        app.swipeUp(); app.swipeUp()
-        pause(1.5)
-        snap("library-bottom")
-        app.swipeDown(); app.swipeDown()
-        pause(1)
 
         if tapIfExists(element("likedTile")) {
             pause(2)
             snap("liked-songs")
-            checkLastRowClearsTabBar("liked-songs-bottom")
             goBack()
         }
         if tapIfExists(element("downloadsTile")) {
@@ -188,47 +179,72 @@ final class MusicAppUITests: XCTestCase {
         }
     }
 
-    // MARK: Helpers
+    /// Long lists must scroll clear of the floating tab bar and mini player.
+    func testListsClearBottomBar() throws {
+        continueAfterFailure = true
+        app.launchArguments += ["-uiTesting"]
+        app.launch()
 
-    /// Likes the first search results so the Liked Songs list is longer than the screen.
-    private func likeSongs(_ wanted: Int) {
-        var done = Set<String>()
-        app.swipeUp(velocity: .slow) // closes the keyboard, which covers the lower rows
-        pause(1)
-        for _ in 0..<4 where done.count < wanted {
-            let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
-            for i in 0..<min(rows.count, 14) where done.count < wanted {
-                let row = rows.element(boundBy: i)
-                guard row.exists, row.frame.minY > 200, row.frame.maxY < app.frame.height - 180, row.isHittable else { continue }
-                let label = row.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: "|")
-                guard !done.contains(label) else { continue }
-                row.press(forDuration: 1.0)
-                let like = app.buttons.matching(NSPredicate(format: "label ==[c] 'Like'")).firstMatch
-                if like.waitForExistence(timeout: 3) { like.tap(); done.insert(label) } else {
-                    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap() // close the menu
-                }
-                pause(0.7)
+        // An album (scroll view)
+        XCTAssertTrue(tapIfExists(element("tab-Search"), timeout: 30))
+        let search = app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 15))
+        search.tap()
+        search.typeText("Daft Punk Discovery")
+        XCTAssertTrue(tapIfExists(element("scope-Albums"), timeout: 15))
+        pause(4)
+        let album = try XCTUnwrap(firstHittable(app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Discovery'"))))
+        album.tap()
+        XCTAssertTrue(element("trackRow").waitForExistence(timeout: 20))
+        app.swipeUp()
+        pause(1.5)
+
+        // Like the visible songs, so Liked Songs (same screen as playlists) is longer than the display.
+        let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
+        var liked = 0
+        for i in 0..<rows.count where liked < 9 {
+            let row = rows.element(boundBy: i)
+            guard row.exists, row.frame.minY > 160, row.frame.maxY < app.frame.height - 130, row.isHittable else { continue }
+            row.press(forDuration: 1.0)
+            let like = app.buttons.matching(NSPredicate(format: "label ==[c] 'Like'")).firstMatch
+            guard like.waitForExistence(timeout: 4) else {
+                snap("like-menu-missing")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+                pause(1)
+                continue
             }
-            app.swipeUp(velocity: .slow)
-            pause(0.8)
+            like.tap()
+            liked += 1
+            pause(1)
         }
-        print("Liked \(done.count) songs")
-        for _ in 0..<4 { app.swipeDown() }
+        checkLastRowClearsBar("album-bottom")
+
+        // Liked Songs (list), without and with the mini player
+        XCTAssertTrue(tapIfExists(element("tab-Library")))
+        pause(1.5)
+        XCTAssertTrue(tapIfExists(element("likedTile")))
+        pause(2)
+        checkLastRowClearsBar("list-bottom")
+        if let row = firstHittable(rows) {
+            row.tap()
+            XCTAssertTrue(element("miniPlayer").waitForExistence(timeout: 10))
+            checkLastRowClearsBar("list-bottom-mini-player")
+        }
     }
 
-    /// The end of a long list must scroll clear of the mini player / tab bar.
-    private func checkLastRowClearsTabBar(_ name: String) {
-        for _ in 0..<5 { app.swipeUp() }
+    private func checkLastRowClearsBar(_ name: String) {
+        for _ in 0..<4 { app.swipeUp() }
         pause(1.5)
         snap(name)
         let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
         let bottom = (0..<rows.count).map { rows.element(boundBy: $0) }.filter(\.exists).map(\.frame.maxY).max() ?? 0
         let mini = element("miniPlayer")
-        let bar = mini.exists ? mini.frame.minY : element("tab-Library").frame.minY
-        print("Last row bottom \(bottom), bar top \(bar), rows \(rows.count)")
-        XCTAssertGreaterThan(bottom, 0)
-        XCTAssertLessThanOrEqual(bottom, bar + 1, "The last row is hidden behind the bottom bar")
+        let bar = (mini.exists ? mini : element("tab-Library")).frame.minY
+        XCTAssertGreaterThan(bottom, bar - 200, "\(name): list too short to prove anything")
+        XCTAssertLessThanOrEqual(bottom, bar, "\(name): last row is hidden behind the bottom bar")
     }
+
+    // MARK: Helpers
 
     private func element(_ id: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: id).firstMatch
