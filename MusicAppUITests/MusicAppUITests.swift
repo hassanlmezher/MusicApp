@@ -205,7 +205,9 @@ final class MusicAppUITests: XCTestCase {
         for i in 0..<rows.count where liked < 9 {
             let row = rows.element(boundBy: i)
             guard row.exists, row.frame.minY > 160, row.frame.maxY < app.frame.height - 130, row.isHittable else { continue }
-            row.press(forDuration: 1.0)
+            // The "•••" menu at the end of the row.
+            guard let more = row.buttons.allElementsBoundByIndex.last(where: { $0.isHittable }) else { continue }
+            more.tap()
             let like = app.buttons.matching(NSPredicate(format: "label ==[c] 'Like'")).firstMatch
             guard like.waitForExistence(timeout: 4) else {
                 snap("like-menu-missing")
@@ -217,26 +219,27 @@ final class MusicAppUITests: XCTestCase {
             liked += 1
             pause(1)
         }
-        checkLastRowClearsBar("album-bottom")
+        checkLastRowClearsBar("album-bottom", in: app.scrollViews.firstMatch)
 
         // Liked Songs (list), without and with the mini player
         XCTAssertTrue(tapIfExists(element("tab-Library")))
         pause(1.5)
         XCTAssertTrue(tapIfExists(element("likedTile")))
         pause(2)
-        checkLastRowClearsBar("list-bottom")
-        if let row = firstHittable(rows) {
+        let list = app.collectionViews.firstMatch
+        checkLastRowClearsBar("list-bottom", in: list)
+        if let row = firstHittable(list.descendants(matching: .any).matching(identifier: "trackRow")) {
             row.tap()
             XCTAssertTrue(element("miniPlayer").waitForExistence(timeout: 10))
-            checkLastRowClearsBar("list-bottom-mini-player")
+            checkLastRowClearsBar("list-bottom-mini-player", in: list)
         }
     }
 
-    private func checkLastRowClearsBar(_ name: String) {
+    private func checkLastRowClearsBar(_ name: String, in container: XCUIElement) {
         for _ in 0..<4 { app.swipeUp() }
         pause(1.5)
         snap(name)
-        let rows = app.descendants(matching: .any).matching(identifier: "trackRow")
+        let rows = container.descendants(matching: .any).matching(identifier: "trackRow")
         let bottom = (0..<rows.count).map { rows.element(boundBy: $0) }.filter(\.exists).map(\.frame.maxY).max() ?? 0
         let mini = element("miniPlayer")
         let bar = (mini.exists ? mini : element("tab-Library")).frame.minY
