@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicapp.player.AppGraph
 import com.musicapp.player.data.LocalStore
+import com.musicapp.player.playback.EqualizerController
 
 @Composable
 fun LibraryScreen() {
