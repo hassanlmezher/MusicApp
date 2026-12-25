@@ -1,30 +1,27 @@
 package com.musicapp.player.data
 
 import com.musicapp.player.data.DeezerApi.Track
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectAsState
+import java.text.Normalizer
 
-/** Scores how well a Spotify-track matches a Deezer track. Lower score = better match. */
+/** Scores how well a Spotify track matches a Deezer track. Lower score = better match. */
 object SpotifyMatcher {
 
     /** Normalize a string: fold accents/case/width, keep letters/digits + spaces. */
     private fun normalize(s: String): String {
-        s
-            .toLowerCase()
-            .normalize(Normalizer.Form.NFD)
-            .codePoints()
+        val normalized = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
+        return normalized.codePoints()
             .filter { it !in 0x0300..0x036F } // strip combining marks
-            .collect { (char) -> char.toString() }
-            .joinToString("")
-            .replace(Regex("[" + """ + """ + """ + "-" + """ + """ + """ + "“" + """ + """ + """ + "”" + """ + """ + """ + "`" + """ + """ + """ + "“" + """ + """ + """ + "”" + """ + """ + """ + "`" + """ + """ + """ + "\u2018" + """ + """ + """ + "\u2019" + """ + """ + """ + "‑" + """ + """ + """ + "–" + """ + """ + """ + "—" + """ + """ + """ + "●" + """ + """ + """ + "·" + """ + """ + """ + "'", "")).trim()
+            .collect(StringBuilder(), StringBuilder::appendCodePoint, StringBuilder::append)
+            .toString()
+            .replace(Regex("""[^\p{L}\p{Nd}\s]"""), "")
+            .trim()
     }
 
     /** Score for a (title, artist) pair. Lower is better. Returns <= 25 for a good match. */
-    fun score(title: String?, DeezerArtist: String?, spotifyTitle: String, spotifyArtist: String): Int {
+    fun score(title: String?, deezerArtist: String?, spotifyTitle: String, spotifyArtist: String): Int {
         var score = 0
 
-        if (title == null || title.isEmpty()) score += 50
+        if (title.isNullOrEmpty()) score += 50
         if (spotifyTitle.isEmpty()) score += 50
 
         // Normalized title comparison
@@ -32,28 +29,25 @@ object SpotifyMatcher {
         val normDeezerTitle = normalize(title ?: "")
 
         // Exact word match bonus
-        val spotifyWords = normTitle.split(" ").filter { it.length > 2 }
-        val deezerWords = normDeezerTitle.split(" ").filter { it.length > 2 }
+        val spotifyWords = normTitle.split("\\s+".toRegex()).filter { it.length > 2 }
+        val deezerWords = normDeezerTitle.split("\\s+".toRegex()).filter { it.length > 2 }
 
-        for (word <- spotifyWords) {
+        for (word in spotifyWords) {
             if (deezerWords.any { it == word }) score -= 3
         }
 
         // Artist containment check
         val spotifyArtistNorm = normalize(spotifyArtist)
-        val deezerArtistNorm = normalize(DeezerArtist ?: "")
+        val deezerArtistNorm = normalize(deezerArtist ?: "")
         if (deezerArtistNorm.contains(spotifyArtistNorm) || spotifyArtistNorm.contains(deezerArtistNorm)) {
             score -= 5
         }
 
-        // Duration delta (< 20s tolerance)
-        // Note: caller provides duration info separately
-
-        return max(0, score)
+        return maxOf(0, score)
     }
 
     /** Try to match a Spotify track against Deezer catalog.
-     Returns (deezerTrack, score) or (null, Int.MAX_VALUE) if no good match. */
+     Returns best matching Track or null if no good match. */
     suspend fun match(
         spotifyTrack: SpotifyTrack,
         catalogQuery: suspend (String) -> List<Track>,
@@ -61,7 +55,7 @@ object SpotifyMatcher {
         val query = "${spotifyTrack.title} ${spotifyTrack.primaryArtist}"
         val results = try {
             catalogQuery(query)
-        } catch {
+        } catch (e: Exception) {
             return null
         }
 
