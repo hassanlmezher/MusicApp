@@ -103,6 +103,17 @@ fun AppRoot() {
                     composable(Tab.HOME.route) { HomeScreen(openSearch = { nav.switchTab(Tab.SEARCH.route) }) }
                     composable(Tab.SEARCH.route) { SearchScreen() }
                     composable(Tab.LIBRARY.route) { LibraryScreen() }
+                    composable("spotify-import") {
+                        SpotifyImportScreen(
+                            onDismiss = { nav.popBackStack() },
+                            onImportCompleted = { playlistId, matched, unmatched ->
+                                nav.navigate("playlist/$playlistId") {
+                                    popUpTo(Tab.LIBRARY.route)
+                                }
+                            },
+                            onImportCancelled = { nav.popBackStack() },
+                        )
+                    }
                     composable("liked") { LikedScreen() }
                     composable("downloads") { DownloadsScreen() }
                     composable("equalizer") { EqualizerScreen() }

@@ -1,7 +1,7 @@
 package com.musicapp.player.data
 
-import com.musicapp.player.data.DeezerApi.Track
 import java.text.Normalizer
+
 
 /** Scores how well a Spotify track matches a Deezer track. Lower score = better match. */
 object SpotifyMatcher {
@@ -9,10 +9,11 @@ object SpotifyMatcher {
     /** Normalize a string: fold accents/case/width, keep letters/digits + spaces. */
     private fun normalize(s: String): String {
         val normalized = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-        return normalized.codePoints()
+        val sb = StringBuilder()
+        normalized.codePoints()
             .filter { it !in 0x0300..0x036F } // strip combining marks
-            .collect(StringBuilder(), StringBuilder::appendCodePoint, StringBuilder::append)
-            .toString()
+            .forEach { sb.appendCodePoint(it) }
+        return sb.toString()
             .replace(Regex("""[^\p{L}\p{Nd}\s]"""), "")
             .trim()
     }

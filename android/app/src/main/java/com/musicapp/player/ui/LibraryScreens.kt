@@ -55,9 +55,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicapp.player.AppGraph
 import com.musicapp.player.data.LocalStore
-import com.musicapp.player.data.SpotifyImport
-import com.musicapp.player.ui.SpotifyImportScreen
-import com.musicapp.player.playback.EqualizerController
 
 @Composable
 fun LibraryScreen() {
@@ -78,7 +75,7 @@ fun LibraryScreen() {
         item { LibraryLink(Icons.Rounded.Download, "Downloads", "${downloaded.size} songs offline") { nav.navigate("downloads") } }
         item { LibraryLink(Icons.Rounded.GraphicEq, "Equalizer", "7-band EQ and presets") { nav.navigate("equalizer") } }
         item { LibraryLink(Icons.Rounded.Download, "Import from Spotify", "Paste a playlist link to bring it here") {
-            SpotifyImport.showImportSheet()
+            nav.navigate("spotify-import")
         } }
         item { SectionHeader("Playlists", modifier = Modifier.padding(top = 18.dp, bottom = 6.dp)) }
         if (playlists.isEmpty()) {
@@ -306,14 +303,3 @@ fun EqualizerScreen() {
     }
 }
 
-@Composable
-fun showSpotifyImportSheet() {
-    SpotifyImportScreen(
-        onDismiss = {},
-        onImportCompleted = { name, matched, unmatched in
-            // TODO: Show completion summary
-            // Could show a toast or navigate back
-        },
-        onImportCancelled = {},
-    )
-}
