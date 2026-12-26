@@ -102,4 +102,5 @@ dependencies {
 
     implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs_nio:2.1.3")
+    testImplementation("junit:junit:4.13.2")
 }

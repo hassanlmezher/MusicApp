@@ -15,6 +15,8 @@ object DeezerApi {
     suspend fun searchTracks(query: String, limit: Int = 40): List<Track> =
         page<DzTrack>("search", mapOf("q" to query, "limit" to "$limit")).map { it.toTrack() }
 
+    suspend fun trackByIsrc(isrc: String): Track = get<DzTrack>(url("track/isrc:$isrc")).toTrack()
+
     suspend fun searchAlbums(query: String, limit: Int = 40): List<Album> =
         page<DzAlbum>("search/album", mapOf("q" to query, "limit" to "$limit")).map { it.toAlbum() }
 

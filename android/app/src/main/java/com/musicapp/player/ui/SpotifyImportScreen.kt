@@ -54,24 +54,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.musicapp.player.AppGraph
-import com.musicapp.player.data.DeezerApi
 import com.musicapp.player.data.SpotifyImport
 import com.musicapp.player.data.SpotifyMatcher
 import com.musicapp.player.data.SpotifyPlaylist
-import com.musicapp.player.data.SpotifyTrack
-import com.musicapp.player.data.Track
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlin.coroutines.coroutineContext
 
 private const val EMBED_LIMIT = 100
 
 @Composable
 fun SpotifyImportScreen(
     onDismiss: () -> Unit,
-    onImportCompleted: (playlistId: String, matchedTracks: Int, unmatchedCount: Int) -> Unit,
     onImportCancelled: () -> Unit,
 ) {
     var link by remember { mutableStateOf("") }
@@ -85,14 +85,34 @@ fun SpotifyImportScreen(
 
     var fetchedPlaylist by remember { mutableStateOf<SpotifyPlaylist?>(null) }
     var summary by remember { mutableStateOf<PlaylistSummary?>(null) }
+    var importJob by remember { mutableStateOf<Job?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    fun fetch() {
+        if (link.isBlank() || isFetching) return
+        isFetching = true
+        error = null
+        scope.launch {
+            try {
+                val playlist = SpotifyImport.fetchPlaylist(link)
+                fetchedPlaylist = playlist
+                playlistName = playlist.name
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error = e.message ?: "Couldn't read this playlist from Spotify."
+            } finally {
+                isFetching = false
+            }
+        }
+    }
 
     // iOS prefills the link field from the clipboard when it contains a Spotify link.
     LaunchedEffect(context) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val text = clipboard?.primaryClip?.getItemAt(0)?.text?.toString()
-        if (!text.isNullOrBlank() && SpotifyImport.parseSpotifyPlaylistId(text) != null) {
+        if (!text.isNullOrBlank() && SpotifyImport.isSpotifyLink(text)) {
             link = text.trim()
         }
     }
@@ -118,6 +138,7 @@ fun SpotifyImportScreen(
             progress = importProgress,
             total = importTotal,
             onCancel = {
+                importJob?.cancel()
                 isImporting = false
                 onImportCancelled()
             },
@@ -132,38 +153,37 @@ fun SpotifyImportScreen(
             onPlaylistNameChange = { playlistName = it },
             downloadOffline = downloadOffline,
             onDownloadOfflineChange = { downloadOffline = it },
+            error = error,
             onImport = { doDownload ->
                 isImporting = true
-                scope.launch {
-                    val tracks = fetchedPlaylist!!.tracks
-                    importTotal = tracks.size
+                error = null
+                val playlist = fetchedPlaylist!!
+                importTotal = playlist.tracks.size
+                importJob = scope.launch {
                     importProgress = 0
-                    val resolvedTracks = mutableListOf<Track>()
-
-                    // Match all tracks at once (iOS uses 4-way concurrency; this app matches in parallel).
-                    val results = withContext(Dispatchers.IO) {
-                        tracks.map { track ->
-                            async(Dispatchers.IO) {
-                                SpotifyMatcher.match(track) { q -> DeezerApi.searchTracks(q) }
+                    try {
+                        val results = mutableListOf<SpotifyMatcher.Result>()
+                        for (batch in playlist.tracks.chunked(4)) {
+                            results += coroutineScope {
+                                batch.map { track ->
+                                    async(Dispatchers.IO) { SpotifyMatcher.match(track) }
+                                }.awaitAll()
                             }
-                        }.awaitAll()
-                    }
-
-                    for (matched in results) {
-                        if (matched != null && !resolvedTracks.any { it.id == matched.id }) {
-                            resolvedTracks.add(matched)
-                            if (doDownload) runCatching { AppGraph.downloads.download(matched) }
+                            importProgress += batch.size
                         }
-                        importProgress++
-                    }
-
-                    val name = playlistName.ifBlank { fetchedPlaylist!!.name }
-                    val p = withContext(Dispatchers.IO) {
-                        AppGraph.library.createPlaylist(name, resolvedTracks)
-                    }
-                    withContext(Dispatchers.Main) {
+                        coroutineContext.ensureActive()
+                        val resolvedTracks = results.map { it.track }.distinctBy { it.id }
+                        val name = playlistName.ifBlank { playlist.name }
+                        val saved = AppGraph.library.createPlaylist(name, resolvedTracks)
+                        if (doDownload) AppGraph.downloads.download(resolvedTracks)
+                        summary = PlaylistSummary(saved.name, resolvedTracks.size, playlist.tracks.size,
+                            results.count { !it.matched })
                         isImporting = false
-                        summary = PlaylistSummary(p.id, p.name, resolvedTracks.size, tracks.size)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = e.message ?: "Couldn't import this playlist."
+                        isImporting = false
                     }
                 }
             },
@@ -190,20 +210,7 @@ fun SpotifyImportScreen(
             leadingIcon = { Icon(Icons.Rounded.Link, null, tint = AppColors.Secondary) },
             trailingIcon = {
                 if (link.isNotBlank()) {
-                    IconButton(onClick = {
-                        isFetching = true
-                        error = null
-                        scope.launch {
-                            val playlist = SpotifyImport.fetchPlaylistFromEmbed(link)
-                            isFetching = false
-                            if (playlist != null) {
-                                fetchedPlaylist = playlist
-                                playlistName = playlist.name
-                            } else {
-                                error = "Could not fetch playlist. Check the link and try again."
-                            }
-                        }
-                    }) {
+                    IconButton(onClick = ::fetch, enabled = !isFetching) {
                         if (isFetching) {
                             CircularProgressIndicator(Modifier.size(20.dp), color = AppColors.Accent, strokeWidth = 2.dp)
                         } else {
@@ -221,22 +228,7 @@ fun SpotifyImportScreen(
         Spacer(Modifier.height(16.dp))
 
         Button(
-            onClick = {
-                if (link.isNotBlank()) {
-                    isFetching = true
-                    error = null
-                    scope.launch {
-                        val playlist = SpotifyImport.fetchPlaylistFromEmbed(link)
-                        isFetching = false
-                        if (playlist != null) {
-                            fetchedPlaylist = playlist
-                            playlistName = playlist.name
-                        } else {
-                            error = "Could not fetch playlist. Check the link and try again."
-                        }
-                    }
-                }
-            },
+            onClick = ::fetch,
             modifier = Modifier.fillMaxWidth(),
             enabled = link.isNotBlank() && !isFetching,
         ) {
@@ -255,10 +247,10 @@ fun SpotifyImportScreen(
 }
 
 private data class PlaylistSummary(
-    val playlistId: String,
     val playlistName: String,
-    val matched: Int,
+    val imported: Int,
     val total: Int,
+    val unmatched: Int,
 )
 
 @Composable
@@ -294,11 +286,9 @@ private fun SpotifyImportDoneView(
         )
         Spacer(Modifier.height(16.dp))
         Text(
-            if (summary.matched == summary.total) {
-                "${summary.total} songs imported."
-            } else {
-                "${summary.matched} of ${summary.total} songs added. The rest weren't in the Deezer catalog."
-            },
+            "${summary.imported} songs added" +
+                if (summary.unmatched > 0) ". ${summary.unmatched} kept using Spotify metadata."
+                else ".",
             color = Color.White,
             fontSize = 13.sp,
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -327,6 +317,7 @@ private fun SpotifyImportPreviewView(
     onPlaylistNameChange: (String) -> Unit,
     downloadOffline: Boolean,
     onDownloadOfflineChange: (Boolean) -> Unit,
+    error: String?,
     onImport: (Boolean) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -351,6 +342,10 @@ private fun SpotifyImportPreviewView(
 
         if (!playlist.notice.isNullOrBlank()) {
             Text(playlist.notice!!, color = Color.Yellow, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+        }
+
+        if (error != null) {
+            Text(error, color = Color.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
         }
 
         Spacer(Modifier.height(12.dp))
@@ -404,7 +399,7 @@ private fun SpotifyImportProgressView(
         Spacer(Modifier.height(24.dp))
         Text("Importing songs...", color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
-        Text("$progress of $total matched & imported", color = AppColors.Secondary, fontSize = 14.sp)
+        Text("$progress of $total songs processed", color = AppColors.Secondary, fontSize = 14.sp)
 
         val pct = if (total > 0) (progress * 100) / total else 0
         Text("$pct%", color = AppColors.Accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 4.dp))

@@ -1,82 +1,93 @@
 package com.musicapp.player.data
 
+import kotlinx.coroutines.CancellationException
 import java.text.Normalizer
+import kotlin.math.abs
 
-
-/** Scores how well a Spotify track matches a Deezer track. Lower score = better match. */
+/** Converts Spotify metadata to a normal app track. A missing Deezer entry never drops a song. */
 object SpotifyMatcher {
+    data class Result(val track: Track, val matched: Boolean)
 
-    /** Normalize a string: fold accents/case/width, keep letters/digits + spaces. */
-    private fun normalize(s: String): String {
-        val normalized = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD)
-        val sb = StringBuilder()
-        normalized.codePoints()
-            .filter { it !in 0x0300..0x036F } // strip combining marks
-            .forEach { sb.appendCodePoint(it) }
-        return sb.toString()
-            .replace(Regex("""[^\p{L}\p{Nd}\s]"""), "")
-            .trim()
-    }
+    private val versionWords = listOf(
+        "remix", "live", "acoustic", "instrumental", "remaster", "edit", "version", "mix", "sped up", "slowed",
+    )
 
-    /** Score for a (title, artist) pair. Lower is better. Returns <= 25 for a good match. */
-    fun score(title: String?, deezerArtist: String?, spotifyTitle: String, spotifyArtist: String): Int {
-        var score = 0
-
-        if (title.isNullOrEmpty()) score += 50
-        if (spotifyTitle.isEmpty()) score += 50
-
-        // Normalized title comparison
-        val normTitle = normalize(spotifyTitle)
-        val normDeezerTitle = normalize(title ?: "")
-
-        // Exact word match bonus
-        val spotifyWords = normTitle.split("\\s+".toRegex()).filter { it.length > 2 }
-        val deezerWords = normDeezerTitle.split("\\s+".toRegex()).filter { it.length > 2 }
-
-        for (word in spotifyWords) {
-            if (deezerWords.any { it == word }) score -= 3
-        }
-
-        // Artist containment check
-        val spotifyArtistNorm = normalize(spotifyArtist)
-        val deezerArtistNorm = normalize(deezerArtist ?: "")
-        if (deezerArtistNorm.contains(spotifyArtistNorm) || spotifyArtistNorm.contains(deezerArtistNorm)) {
-            score -= 5
-        }
-
-        return maxOf(0, score)
-    }
-
-    /** Try to match a Spotify track against Deezer catalog.
-     Returns best matching Track or null if no good match. */
-    suspend fun match(
-        spotifyTrack: SpotifyTrack,
-        catalogQuery: suspend (String) -> List<Track>,
-    ): Track? {
-        val query = "${spotifyTrack.title} ${spotifyTrack.primaryArtist}"
-        val results = try {
-            catalogQuery(query)
-        } catch (e: Exception) {
-            return null
-        }
-
-        var best: Track? = null
-        var bestScore = Int.MAX_VALUE
-
-        for (deezerTrack in results) {
-            val s = score(
-                deezerTrack.title,
-                deezerTrack.artist,
-                spotifyTrack.title,
-                spotifyTrack.primaryArtist
-            )
-            if (s < bestScore) {
-                bestScore = s
-                best = deezerTrack
-                if (s <= 25) break // good enough
+    suspend fun match(song: SpotifyTrack): Result {
+        if (!song.isrc.isNullOrBlank()) {
+            val exact = optional { DeezerApi.trackByIsrc(song.isrc) }
+            if (exact != null && (song.duration <= 0 || exact.duration <= 0 || abs(exact.duration - song.duration) < 15)) {
+                return Result(exact, true)
             }
         }
+        val core = LyricsService.cleanTitle(song.title)
+        val fielded = "track:\"${core.replace('"', ' ')}\" artist:\"${song.primaryArtist.replace('"', ' ')}\""
+        val first = optional { DeezerApi.searchTracks(fielded, 10) }.orEmpty()
+        best(first, song)?.let { return Result(it, true) }
+        val loose = optional { DeezerApi.searchTracks("${song.primaryArtist} $core", 15) }.orEmpty()
+        best(loose, song)?.let { return Result(it, true) }
 
-        return if (bestScore <= 25) best else null
+        val fallback = fallback(song)
+        val artwork = optional { ArtworkService.bestArtworkUrl(fallback) }
+        return Result(fallback.copy(artworkUrl = artwork, artworkSmallUrl = artwork), false)
     }
+
+    private suspend fun <T> optional(request: suspend () -> T): T? = try {
+        request()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
+
+    internal fun fallback(song: SpotifyTrack): Track = Track(
+        id = "sp-${song.id}",
+        title = song.title,
+        artist = song.primaryArtist.ifBlank { "Unknown Artist" },
+        duration = song.duration,
+        explicit = song.explicit,
+    )
+
+    internal fun best(candidates: List<Track>, song: SpotifyTrack): Track? = candidates
+        .mapNotNull { candidate -> score(candidate, song)?.let { candidate to it } }
+        .filter { it.second <= 25.0 }
+        .minByOrNull { it.second }?.first
+
+    /** Lower is better; null means the title or duration is clearly different. */
+    internal fun score(candidate: Track, song: SpotifyTrack): Double? {
+        val wanted = normalize(song.title)
+        val found = normalize(candidate.title)
+        val wantedCore = normalize(LyricsService.cleanTitle(song.title)).ifEmpty { wanted }
+        val foundCore = normalize(LyricsService.cleanTitle(candidate.title)).ifEmpty { found }
+        if (wantedCore.isEmpty() || foundCore.isEmpty()) return null
+
+        var score = when {
+            wanted == found -> 0.0
+            wantedCore == foundCore -> 4.0
+            (foundCore.contains(wantedCore) || wantedCore.contains(foundCore)) &&
+                minOf(wantedCore.length, foundCore.length) >= 8 &&
+                minOf(wantedCore.length, foundCore.length).toDouble() /
+                    maxOf(wantedCore.length, foundCore.length) >= 0.6 -> 12.0
+            else -> return null
+        }
+        val wantedLower = song.title.lowercase()
+        val foundLower = candidate.title.lowercase()
+        for (word in versionWords) if (word in wantedLower != (word in foundLower)) score += 8
+
+        val artist = normalize(candidate.artist)
+        val artists = song.artists.map(::normalize).filter { it.isNotEmpty() }
+        if (artist.isNotEmpty() && artists.isNotEmpty() && artists.none {
+                it == artist || it.contains(artist) || artist.contains(it)
+            }) score += 18
+
+        if (song.duration > 0 && candidate.duration > 0) {
+            val difference = abs(song.duration - candidate.duration)
+            if (difference > 20) return null
+            score += difference * 0.75
+        }
+        return score
+    }
+
+    private fun normalize(text: String): String = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .filter { it.isLetterOrDigit() }
 }

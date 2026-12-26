@@ -106,11 +106,6 @@ fun AppRoot() {
                     composable("spotify-import") {
                         SpotifyImportScreen(
                             onDismiss = { nav.popBackStack() },
-                            onImportCompleted = { playlistId, matched, unmatched ->
-                                nav.navigate("playlist/$playlistId") {
-                                    popUpTo(Tab.LIBRARY.route)
-                                }
-                            },
                             onImportCancelled = { nav.popBackStack() },
                         )
                     }
