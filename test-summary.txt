@@ -1,0 +1,10 @@
+Test Case '-[MusicAppUITests.MusicAppUITests testFullWalkthrough]' started.
+Test Case '-[MusicAppUITests.MusicAppUITests testFullWalkthrough]' passed (474.704 seconds).
+Test Case '-[MusicAppUITests.MusicAppUITests testListsClearBottomBar]' started.
+/Users/runner/work/MusicApp/MusicApp/MusicAppUITests/MusicAppUITests.swift:246: error: -[MusicAppUITests.MusicAppUITests testListsClearBottomBar] : XCTAssertGreaterThan failed: ("0.0") is not greater than ("553.3333333333334") - album-bottom: list too short to prove anything
+/Users/runner/work/MusicApp/MusicApp/MusicAppUITests/MusicAppUITests.swift:233: error: -[MusicAppUITests.MusicAppUITests testListsClearBottomBar] : XCTAssertTrue failed
+Test Case '-[MusicAppUITests.MusicAppUITests testListsClearBottomBar]' failed (188.656 seconds).
+Test Suite 'MusicAppUITests' failed at 2026-12-26 09:12:46.878.
+Test Suite 'MusicAppUITests.xctest' failed at 2026-12-26 09:12:46.879.
+Test Suite 'All tests' failed at 2026-12-26 09:12:46.879.
+** TEST EXECUTE FAILED **
